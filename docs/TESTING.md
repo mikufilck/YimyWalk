@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-yimywalk.ps1
 
 在可见 Windows 桌面会话中，`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/desktop-smoke.ps1` 会使用临时 `tools/DesktopSmoke` 宿主真实创建并清空 1、10、50、100 个窗口，并输出累计处理器秒数 `CPU_S`、工作集、私有字节、托管堆、句柄、USER/GDI 基线；可追加 `-Rounds 3`（上限 20）在同一宿主进程重复多轮以观察趋势，或追加 `-Role slime` 验证另一套仅含 `sprite.png` 的角色。它不验证透明点击、拖拽或焦点行为，这些由输入矩阵单独验证。
 
-`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/desktop-input-smoke.ps1` 在真实 Windows 窗口上检查掉落、行走、跳跃、透明和实体命中、拖拽与抛掷、捕获丢失、焦点及托盘生命周期。轻点咿米会核对台词和物理状态。右键气泡验证脚下及任务栏边缘的两种位置、圆角穿透、点击外部关闭、单只走动与详情跳转。可用 `-Output <目录>` 保存两张菜单截图。若当前会话由 `LockScreenBackstopFrame` 等安全桌面窗口截获 `WindowFromPoint`，会输出 `RESULT UNVERIFIED INPUT_ROUTING_BLOCKED`。
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/desktop-input-smoke.ps1` 在真实 Windows 窗口上检查掉落、行走、跳跃、透明和实体命中、拖拽与抛掷、捕获丢失、焦点及托盘生命周期。轻点咿米会核对台词和物理状态。右键工具栏验证脚下展开、原处与移动后二次右键收起、按钮间隙穿透、行走与拖拽跟随、单只走动和详情跳转。可用 `-Output <目录>` 保存两张菜单截图。若当前会话由 `LockScreenBackstopFrame` 等安全桌面窗口截获 `WindowFromPoint`，会输出 `RESULT UNVERIFIED INPUT_ROUTING_BLOCKED`。
 
 同一个输入 smoke 还检查 M4 主菜单：普通任务栏窗口、五页导航、启动隐藏、关闭隐藏回托盘和恢复、桌宠实例列表、稳定实例选择、idle1/index 0 单帧预览、单实例覆盖、全局互动控件、设置保存入口、托盘清空队列和显式退出。它不会把关闭主菜单误判为退出；真正退出必须看到托盘和宿主资源释放。若透明穿透被当前桌面遮罩阻塞，输出仍会保留壳体和业务检查结果，但最终状态必须按 `Windows 桌面未验证` 记录。
 

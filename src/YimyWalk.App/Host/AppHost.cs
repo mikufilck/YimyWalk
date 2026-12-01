@@ -534,6 +534,7 @@ internal sealed class AppHost : ApplicationContext
         PruneBubbleWindows();
         foreach (var window in _windows.Windows)
             RenderSafely(window, window.RefreshFrame);
+        _petMenu?.FollowTarget();
         foreach (var bubble in _dialogue.Active)
             if (_bubbleWindows.TryGetValue(bubble.Id, out var bubbleWindow)
                 && _windows.TryGet(bubble.PetId, out var petWindow) && petWindow is not null)
@@ -544,7 +545,7 @@ internal sealed class AppHost : ApplicationContext
     {
         var window = new PetWindow(instance, _session, _surfaceCache, _settings.Scale, _clock);
         window.Interaction += group => PublishDialogue(instance, group);
-        window.ContextRequested += () => (_petMenu ??= new PetContextMenu(this)).OpenFor(window);
+        window.ContextRequested += () => (_petMenu ??= new PetContextMenu(this)).ToggleFor(window);
         _windows.Add(window);
         try { PublishDialogue(instance, "created"); }
         catch { _windows.Remove(instance.InstanceId); _dialogue.RemovePet(instance.InstanceId); throw; }

@@ -240,25 +240,6 @@ internal sealed class PetWindow : Form
         && point.X >= 0 && point.Y >= 0 && point.X < surface.Bitmap.Width && point.Y < surface.Bitmap.Height
         && surface.Alpha[point.Y * surface.Bitmap.Width + point.X] >= OpaqueThreshold;
 
-    internal (int Left, int Right) OpaqueSpan(int screenTop, int screenBottom)
-    {
-        if (_surface is not { } surface) return (Left, Right);
-        var width = surface.Bitmap.Width;
-        var start = Math.Max(0, screenTop - Top);
-        var end = Math.Min(surface.Bitmap.Height, screenBottom - Top);
-        var left = width;
-        var right = 0;
-        for (var y = start; y < end; y++)
-        {
-            var row = y * width;
-            for (var x = 0; x < left; x++)
-                if (surface.Alpha[row + x] >= OpaqueThreshold) { left = x; break; }
-            for (var x = width - 1; x >= right; x--)
-                if (surface.Alpha[row + x] >= OpaqueThreshold) { right = x + 1; break; }
-        }
-        return right > left ? (Left + left, Left + right) : (Left, Right);
-    }
-
     private float EffectiveScale
         => PetLimits.EffectiveScale(Instance.Definition.CellWidth, Instance.Definition.CellHeight,
             Instance.Definition.Scale * Instance.ResolveScale(_globalScale) * _dpiScale);

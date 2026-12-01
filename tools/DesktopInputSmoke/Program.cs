@@ -444,12 +444,14 @@ try
     probe.BackColor = Color.FromArgb(242, 234, 248);
     var petContext = OpenPetMenu(yimy, host);
     Require(petContext.AccessibleName == "咿米的互动菜单", "right click opens the clicked pet's menu");
-    var span = ((int Left, int Right))Invoke(yimy.GetType(), yimy, "OpaqueSpan", petContext.Top, petContext.Bottom);
-    Require(workArea.Contains(petContext.Bounds) && (petContext.Left >= span.Right || petContext.Right <= span.Left),
-        "pet at the bottom opens its menu beside the sprite and clear of the taskbar");
+    Require(workArea.Contains(petContext.Bounds) && Math.Abs(petContext.Left + petContext.Width / 2 - Foot(yimyInstance).X) <= 1,
+        "the toolbar remains centered on the feet and clear of the taskbar");
     Require(Native.GetForegroundWindow() == proofForeground, "opening the pet menu preserves foreground focus");
     Require(Native.WindowFromPoint(petContext.Location) != petContext.Handle, "rounded menu corners pass input through");
     SavePetMenuShot(args, "pet-menu-edge.png", yimy, petContext, workArea);
+    RightClickPet(yimy);
+    Require(!petContext.Visible && Native.GetForegroundWindow() == proofForeground, "right clicking the same pet again closes its menu");
+    petContext = OpenPetMenu(yimy, host);
     ClickMenuEntry(petContext, "停止走动");
     Require(Property(Property(yimyInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Disabled"
         && Property(Property(otherInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit"
@@ -467,16 +469,47 @@ try
     petContext = OpenPetMenu(yimy, host);
     Require(petContext.Top >= raisedFoot.Y && workArea.Contains(petContext.Bounds), "menu appears below the feet when there is space");
     SavePetMenuShot(args, "pet-menu.png", yimy, petContext, workArea);
-    Native.SetCursorPos(probe.Left + 20, probe.Top + 20);
+
+    var firstButton = petContext.Items[0].Bounds;
+    var secondButton = petContext.Items[1].Bounds;
+    var gapPoint = petContext.PointToScreen(new Point((firstButton.Right + secondButton.Left) / 2, firstButton.Height / 2));
+    Require(Native.WindowFromPoint(gapPoint) == probe.Handle, "the gap between the buttons reveals the underlying window");
+    var probeClicksBeforeGap = probe.Clicks;
+    Native.SetCursorPos(gapPoint.X, gapPoint.Y);
     Native.MouseClick();
     Pump(100);
-    Require(!petContext.Visible && Native.GetForegroundWindow() == proofForeground, "outside click dismisses the pet menu");
-    Console.WriteLine("PET BUBBLE_MENU_FOOT_EDGE_DISMISS_FOCUS=PASS");
+    Require(probe.Clicks > probeClicksBeforeGap && petContext.Visible, "transparent gap passes clicks through without toggling the toolbar");
+
+    var menuPosition = petContext.Location;
+    var menuDragStart = OpaqueBodyPoint(yimy);
+    Native.SetCursorPos(menuDragStart.X, menuDragStart.Y);
+    Native.MouseDown();
+    try
+    {
+        Pump(60);
+        Native.SetCursorPos(menuDragStart.X + 120, menuDragStart.Y - 65);
+        Native.MouseMove();
+        Pump(100);
+        Require(State(yimyInstance) == "Dragged" && petContext.Visible
+            && petContext.Left - menuPosition.X == 120 && petContext.Top - menuPosition.Y == -65,
+            "the toolbar follows the dragged pet on both axes");
+    }
+    finally { Native.MouseUp(); }
+    Pump(80);
+    RightClickPet(yimy);
+    Require(!petContext.Visible && Native.GetForegroundWindow() == proofForeground, "right click closes the menu at the pet's new location");
+    Console.WriteLine("PET FOOT_MENU_TOGGLE_DRAG_TRANSPARENCY_FOCUS=PASS");
     SetProperty(yimyInstance, "FootPosition", menuPetFoot);
     Invoke(yimy.GetType(), yimy, "RefreshFrame");
     Invoke(hostType, host, "ResumePets");
     probe.BackColor = originalBackground;
     petContext = OpenPetMenu(yimy, host);
+    var walkingStart = Foot(yimyInstance).X;
+    Invoke(yimyInstance.GetType(), yimyInstance, "StartWalking", Enum.Parse(Property(yimyInstance, "Facing").GetType(), "Right"), 2f);
+    WaitUntil(() => Foot(yimyInstance).X - walkingStart > 12, 1500, "Yimy walks with the toolbar open");
+    Require(petContext.Visible && Math.Abs(petContext.Left + petContext.Width / 2 - Foot(yimyInstance).X) <= 1,
+        "the toolbar stays centered below the walking pet");
+    Console.WriteLine("PET FOOT_MENU_FOLLOWS_WALKING=PASS");
     ClickMenuEntry(petContext, "详情");
     Require(manager.Visible && Property(manager, "SelectedPage").ToString() == "Pets", "manage action opens pet details");
     var activeList = Descendants(manager).OfType<ListView>().Single(list => list.Visible);
@@ -801,13 +834,18 @@ static Point OpaqueBodyPoint(Form pet)
 
 static ToolStripDropDown OpenPetMenu(Form pet, object host)
 {
+    RightClickPet(pet);
+    var menu = PrivateField(host, "_petMenu") as ToolStripDropDown;
+    Require(menu is { Visible: true }, "right click on opaque sprite opens its context menu");
+    return menu!;
+}
+
+static void RightClickPet(Form pet)
+{
     var point = OpaqueBodyPoint(pet);
     Native.SetCursorPos(point.X, point.Y);
     Native.MouseRightClick();
     Pump(110);
-    var menu = PrivateField(host, "_petMenu") as ToolStripDropDown;
-    Require(menu is { Visible: true }, "right click on opaque sprite opens its context menu");
-    return menu!;
 }
 
 static void SavePetMenuShot(string[] args, string name, Form pet, ToolStripDropDown menu, Rectangle workArea)

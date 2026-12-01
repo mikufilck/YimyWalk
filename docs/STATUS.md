@@ -1,3 +1,14 @@
+# 2026-12-01 跟随桌宠的透明脚下工具栏
+
+基线为 `9006c56`。用户指定桌宠脚下只显示横排按钮，并要求右键同一只桌宠切换显隐、移动时同步跟随。
+
+- ① 代码已实现。按钮外和按钮间隙直接露出桌面，鼠标可以穿透。工具栏随脚点更新，靠近任务栏时保持对准脚点并向上避让。右键同一只桌宠收起，右键另一只则切换目标。
+- ② 构建通过。`DesktopInputSmoke` 和 `ManagerUiSmoke` 的 Release x64 构建为 0 警告、0 错误。
+- ③ Core 测试通过。`scripts/test-yimywalk.ps1` 实跑 Core 188 / App 24，0 失败、0 跳过。
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI / 150% 下，真实鼠标验证按钮间隙可点穿、再次右键收起、行走与拖拽时跟随、打开时保留前台焦点和单只操作。输出 `PET FOOT_MENU_TOGGLE_DRAG_TRANSPARENCY_FOCUS=PASS`、`PET FOOT_MENU_FOLLOWS_WALKING=PASS`、`RESULT PASS`。已查看脚下与贴任务栏两张实拍截图，并启动隔离预览一只咿米。
+
+Windows 桌面未验证多屏和系统 DPI 切换。实跑入口为 `scripts/desktop-input-smoke.ps1 -Output artifacts/foot-toolbar-20261201`，日志与两张截图均在该目录。
+
 # 2026-12-01 桌宠脚边的互动气泡
 
 基线为 `f1988a8`。用户指定沿用旧首页角色脚边的横排圆角工具栏。对照此前的 `overview-expanded.png` 复用了白色圆角按钮、粉色边框与喂食骨头图标，并用气泡尖角指向桌宠。
