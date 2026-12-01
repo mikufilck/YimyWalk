@@ -40,7 +40,15 @@ internal sealed class PetsPage : ManagerPage
         _walkOverride.Items.AddRange(new object[] { "跟随全局", "开启", "关闭" });
         _dialogueOverride.Items.AddRange(new object[] { "跟随全局", "开启", "关闭" });
         var layout = CreateRootLayout();
-        AddHeading(layout, "桌宠");
+        var heading = AddHeading(layout, "桌宠");
+        heading.Paint += (_, e) =>
+        {
+            var s = heading.DeviceDpi / 96f;
+            JournalDecor.Accent(e.Graphics, JournalAccent.Tag, new RectangleF(heading.Width - 99 * s, 4 * s, 44 * s, 44 * s),
+                Color.FromArgb(251, 200, 187), -12);
+            JournalDecor.Accent(e.Graphics, JournalAccent.Bone, new RectangleF(heading.Width - 52 * s, 9 * s, 40 * s, 40 * s),
+                Color.FromArgb(246, 214, 177), 14);
+        };
         var listCard = UiTheme.CreateCard();
         listCard.SurfaceColor = Color.FromArgb(255, 234, 227);
         _list.HeaderColor = Color.FromArgb(253, 220, 212);

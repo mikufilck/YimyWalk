@@ -29,7 +29,7 @@ internal sealed class InteractionsPage : ManagerPage
         toggles.Add("应用切换反馈", "切换前台应用时触发台词，默认关闭。", _external);
         // Keep the total gate after the four defaults in the keyboard order.
         toggles.Add("自动气泡总开关", "关闭后，所有桌宠都不显示自动气泡。", _dialogueGate);
-        var everydayNote = new JournalNote(toggles, Color.FromArgb(255, 244, 224), Color.FromArgb(242, 195, 143), -7)
+        var everydayNote = new JournalNote(toggles, Color.FromArgb(255, 244, 224), Color.FromArgb(242, 195, 143), -7, JournalAccent.Envelope)
         {
             Margin = new Padding(0, 0, 10, 0)
         };
@@ -39,7 +39,7 @@ internal sealed class InteractionsPage : ManagerPage
         behavior.Add("跳跃倾向 (%)", "0 表示不主动跳跃。", _jumpDesire);
         behavior.Add("攀爬倾向 (%)", "0 表示不主动攀爬。", _climbDesire);
         behavior.Add("窗口跳跃倾向 (%)", "跳到可见窗口顶部的意愿。", _windowJumpDesire);
-        pair.Controls.Add(new JournalNote(behavior, Color.FromArgb(250, 238, 240), Color.FromArgb(229, 176, 207), 8)
+        pair.Controls.Add(new JournalNote(behavior, Color.FromArgb(250, 238, 240), Color.FromArgb(229, 176, 207), 8, JournalAccent.Heart)
         {
             Margin = new Padding(10, 15, 0, 0)
         }, 1, 0);

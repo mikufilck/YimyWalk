@@ -14,8 +14,96 @@ internal readonly record struct JournalStyle(Color Paper, Color Bookmark, Color 
     };
 }
 
+internal enum JournalAccent { Sparkle, Bone, Tag, Film, Envelope, Heart, Paperclip, Gear }
+
 internal static class JournalDecor
 {
+    internal static void Accent(Graphics graphics, JournalAccent accent, RectangleF bounds, Color color, float angle = 0)
+    {
+        var state = graphics.Save();
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.TranslateTransform(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        graphics.RotateTransform(angle);
+        graphics.ScaleTransform(bounds.Width / 32f, bounds.Height / 32f);
+        var ink = UiTheme.Ink;
+        var edge = Color.FromArgb((color.R + ink.R) / 2, (color.G + ink.G) / 2, (color.B + ink.B) / 2);
+        using var outline = new Pen(edge, 1.35f)
+        {
+            StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
+        };
+        using var paper = new SolidBrush(color);
+        using var face = new GraphicsPath();
+        switch (accent)
+        {
+            case JournalAccent.Sparkle:
+                face.AddPolygon(new[]
+                {
+                    new Point(0, -13), new Point(3, -3), new Point(13, 0), new Point(3, 3),
+                    new Point(0, 13), new Point(-3, 3), new Point(-13, 0), new Point(-3, -3)
+                });
+                break;
+            case JournalAccent.Bone:
+                face.AddBezier(-9, -3, -15, -11, -19, -1, -13, 0);
+                face.AddBezier(-13, 0, -19, 1, -15, 11, -9, 3);
+                face.AddLine(-9, 3, 9, 3);
+                face.AddBezier(9, 3, 15, 11, 19, 1, 13, 0);
+                face.AddBezier(13, 0, 19, -1, 15, -11, 9, -3);
+                face.CloseFigure();
+                break;
+            case JournalAccent.Tag:
+                face.AddPolygon(new[]
+                {
+                    new Point(-12, -5), new Point(-6, -11), new Point(11, -11),
+                    new Point(11, 10), new Point(-6, 10), new Point(-12, 5)
+                });
+                face.AddEllipse(-9, -2, 4, 4);
+                break;
+            case JournalAccent.Film:
+                face.AddRectangle(new Rectangle(-14, -10, 28, 20));
+                for (var x = -9; x <= 9; x += 6)
+                {
+                    face.AddRectangle(new Rectangle(x - 1, -8, 3, 3));
+                    face.AddRectangle(new Rectangle(x - 1, 5, 3, 3));
+                }
+                break;
+            case JournalAccent.Envelope:
+                face.AddRectangle(new Rectangle(-13, -9, 26, 18));
+                break;
+            case JournalAccent.Heart:
+                face.AddBezier(0, 11, -23, -4, -12, -16, 0, -7);
+                face.AddBezier(0, -7, 12, -16, 23, -4, 0, 11);
+                face.CloseFigure();
+                break;
+            case JournalAccent.Paperclip:
+                using (var clip = new GraphicsPath())
+                {
+                    clip.AddLine(-7, 5, -7, -8);
+                    clip.AddArc(-7, -14, 14, 12, 180, 180);
+                    clip.AddLine(7, -8, 7, 7);
+                    clip.AddArc(-3, 2, 10, 10, 0, 180);
+                    clip.AddLine(-3, 7, -3, -6);
+                    using var wire = new Pen(outline.Color, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    graphics.DrawPath(wire, clip);
+                }
+                graphics.Restore(state);
+                return;
+            case JournalAccent.Gear:
+                face.AddPolygon(Enumerable.Range(0, 24).Select(index =>
+                {
+                    var radians = index * MathF.Tau / 24;
+                    var radius = index % 3 == 0 ? 10f : 13f;
+                    return new PointF(radius * MathF.Cos(radians), radius * MathF.Sin(radians));
+                }).ToArray());
+                face.AddEllipse(-4, -4, 8, 8);
+                break;
+        }
+        graphics.FillPath(paper, face);
+        graphics.DrawPath(outline, face);
+        if (accent == JournalAccent.Envelope)
+            graphics.DrawLines(outline, new[] { new Point(-13, -8), new Point(0, 2), new Point(13, -8) });
+        graphics.Restore(state);
+    }
+
     internal static void Sticker(Graphics graphics, ManagerPageId page, RectangleF bounds)
     {
         var style = JournalStyle.For(page);

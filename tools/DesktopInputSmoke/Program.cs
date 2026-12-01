@@ -61,6 +61,7 @@ try
     Require(Property(shellManager, "SelectedPage").ToString() == "Overview", "manager starts on overview");
     Invoke(hostType, host, "ShowManager");
     VerifyManagerFrameInput(shellManager);
+    VerifyJournalRendering(shellManager);
     var rolesBookmark = Descendants(shellManager).Single(control => control.Name == "CharactersBookmark");
     ClickSceneControl(rolesBookmark);
     Require(Property(shellManager, "SelectedPage").ToString() == "Characters"
@@ -261,24 +262,33 @@ try
     Require(!string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "mouse release ends drag");
     Console.WriteLine($"INPUT DRAG_START={startFoot.X:0.0},{startFoot.Y:0.0} DRAG_END={draggedFoot.X:0.0},{draggedFoot.Y:0.0} RELEASE_STATE={State(instance)}");
 
-    // The window moved during the first drag. Locate the entity in its new bounds.
-    surface = PrivateField(pet, "_surface");
-    alpha = (byte[])Property(surface, "Alpha");
-    opaque = FindPixel(alpha, petForm.Size, a => a >= 12);
-    var secondDragStart = new Point(petForm.Left + opaque!.Value.X, petForm.Top + opaque.Value.Y);
+    // Freeze the released pet while placing the cursor for the capture-loss test.
+    // The real mouse gesture still goes through PetWindow and then releases capture.
+    Invoke(hostType, host, "PausePets");
+    var secondDragStart = OpaqueBodyPoint(petForm);
     Native.SetCursorPos(secondDragStart.X, secondDragStart.Y);
-    Native.MouseDown();
-    Pump(50);
-    Native.SetCursorPos(secondDragStart.X + 25, secondDragStart.Y - 10);
-    Native.MouseMove();
-    Pump(40);
+    Pump(35);
     if (transparentRoutingVerified)
-        Require(string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "second drag starts");
-    Native.ReleaseCapture();
-    Native.MouseUp();
+        Require(Native.WindowFromPoint(secondDragStart) == petForm.Handle, "capture-loss press reaches the pet body");
+    Native.MouseDown();
+    try
+    {
+        Pump(50);
+        Native.SetCursorPos(secondDragStart.X + 25, secondDragStart.Y - 10);
+        Native.MouseMove();
+        Pump(40);
+        if (transparentRoutingVerified)
+            Require(string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "second drag starts");
+    }
+    finally
+    {
+        Native.ReleaseCapture();
+        Native.MouseUp();
+    }
     Pump(100);
     Require(!string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "capture loss releases drag");
     Console.WriteLine($"INPUT CAPTURE_LOSS_STATE={State(instance)}");
+    Invoke(hostType, host, "ResumePets");
 
     probe.Activate();
     Pump(50);
@@ -836,6 +846,81 @@ static void ClickSceneControl(Control control)
     Pump(100);
 }
 
+static void VerifyJournalRendering(Form manager)
+{
+    var book = (Control)PrivateField(manager, "_book");
+    var pages = (Control)PrivateField(manager, "_pageHost");
+    var overlay = Descendants(book).Single(control => control.GetType().Name == "JournalTurn");
+    var bookmarks = Descendants(book).Where(control => control.GetType().Name == "JournalBookmark").ToArray();
+    var cutouts = bookmarks.All(bookmark =>
+    {
+        var notch = bookmark.PointToScreen(new Point(bookmark.Width - 4, bookmark.Height / 2));
+        var ribbon = bookmark.PointToScreen(new Point(bookmark.Width / 2, bookmark.Height / 2));
+        return Native.WindowFromPoint(notch) == book.Handle && Native.WindowFromPoint(ribbon) == bookmark.Handle;
+    });
+    Console.WriteLine($"JOURNAL BOOKMARK_NATIVE_CUTOUTS={(cutouts ? "PASS" : "FAIL")}");
+
+    var held = true;
+    foreach (var name in new[] { "Characters", "Interactions", "Characters", "Settings", "Pets", "Overview" })
+    {
+        var prior = pages.Controls.Cast<Control>().Single(control => control.Visible);
+        var keptFrame = false;
+        EventHandler observe = (_, _) =>
+        {
+            if (prior.Visible || !overlay.Visible) return;
+            var point = overlay.PointToScreen(new Point(overlay.Width / 2, overlay.Height / 2));
+            keptFrame = Native.WindowFromPoint(point) == overlay.Handle && pages.Right <= 0
+                && JournalHeldFrameReachesDesktop(overlay);
+        };
+        prior.VisibleChanged += observe;
+        try
+        {
+            var target = bookmarks.Single(control => control.Name == name + "Bookmark");
+            var center = target.PointToScreen(new Point(target.Width / 2, target.Height / 2));
+            Require(Native.WindowFromPoint(center) == target.Handle, "bookmark is ready for a real click");
+            Native.SetCursorPos(center.X, center.Y);
+            Native.MouseClick();
+            Pump(36);
+            Require(Property(manager, "SelectedPage").ToString() == name, "rapid input selects requested page: " + name);
+            held &= keptFrame;
+        }
+        finally { prior.VisibleChanged -= observe; }
+    }
+    Pump(260);
+    Require(!overlay.Visible && pages.Left > 0, "flip overlay releases to the live page");
+    if (SystemInformation.IsMenuAnimationEnabled)
+    {
+        Console.WriteLine($"JOURNAL PAGE_HELD_DURING_RAPID_TURNS={(held ? "PASS" : "FAIL")}");
+        Require(held, "an opaque page stays over the live controls for each rapid page change");
+    }
+    Require(cutouts, "bookmark cutouts pass input to the cover on all five tabs");
+}
+
+static bool JournalHeldFrameReachesDesktop(Control overlay)
+{
+    using var frame = new Bitmap(overlay.Width, overlay.Height);
+    overlay.DrawToBitmap(frame, overlay.ClientRectangle);
+    using var pixel = new Bitmap(1, 1);
+    using var screen = Graphics.FromImage(pixel);
+    _ = Native.DwmFlush();
+    foreach (var local in new[]
+    {
+        new Point(12, 12), new Point(overlay.Width / 4, overlay.Height / 3),
+        new Point(overlay.Width * 3 / 4, overlay.Height / 2), new Point(overlay.Width - 12, overlay.Height - 12)
+    })
+    {
+        var point = overlay.PointToScreen(local);
+        if (Native.WindowFromPoint(point) != overlay.Handle) return false;
+        screen.CopyFromScreen(point, Point.Empty, pixel.Size);
+        if (Native.WindowFromPoint(point) != overlay.Handle) return false;
+        var actual = pixel.GetPixel(0, 0);
+        var expected = frame.GetPixel(local.X, local.Y);
+        if (Math.Abs(actual.R - expected.R) + Math.Abs(actual.G - expected.G) + Math.Abs(actual.B - expected.B) > 24)
+            return false;
+    }
+    return true;
+}
+
 static Point OpaqueBodyPoint(Form pet)
 {
     var alpha = (byte[])Property(PrivateField(pet, "_surface"), "Alpha");
@@ -931,6 +1016,7 @@ static class Native
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     public static IntPtr WindowFromPoint(Point point) => WindowFromPoint(new POINT { X = point.X, Y = point.Y });
     public static IntPtr SendHitTest(IntPtr hwnd, Point point)

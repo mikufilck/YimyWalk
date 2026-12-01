@@ -7,12 +7,14 @@ internal sealed class JournalNote : Panel
     private readonly Color _paper;
     private readonly Color _tape;
     private readonly float _angle;
+    private readonly JournalAccent? _accent;
 
-    internal JournalNote(Control content, Color paper, Color tape, float angle)
+    internal JournalNote(Control content, Color paper, Color tape, float angle, JournalAccent? accent = null)
     {
         _paper = paper;
         _tape = tape;
         _angle = angle;
+        _accent = accent;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Dock = DockStyle.Top;
@@ -43,5 +45,7 @@ internal sealed class JournalNote : Panel
         for (var x = bounds.Left + 14 * s; x < bounds.Right - 6 * s; x += 13 * s)
             g.FillEllipse(cut, x, bounds.Bottom - 2 * s, 4 * s, 4 * s);
         JournalDecor.Tape(g, new RectangleF(Width * .5f - 44 * s, 6 * s, 88 * s, 21 * s), _tape, _angle);
+        if (_accent is { } accent && Width >= 212 * s)
+            JournalDecor.Accent(g, accent, new RectangleF(Width - 56 * s, 1 * s, 33 * s, 33 * s), _tape, -_angle * 2);
     }
 }

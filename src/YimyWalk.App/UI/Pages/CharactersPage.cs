@@ -101,6 +101,10 @@ internal sealed class CharactersPage : ManagerPage
                 (bounds.Left, bounds.Bottom, tip, -tip), (bounds.Right, bounds.Bottom, -tip, -tip)
             })
                 g.FillPolygon(corners, new[] { new PointF(x, y), new PointF(x + dx, y), new PointF(x, y + dy) });
+            JournalDecor.Accent(g, JournalAccent.Film, new RectangleF(bounds.Left + 26 * s, bounds.Bottom - 68 * s, 47 * s, 47 * s),
+                Color.FromArgb(214, 182, 235), -14);
+            JournalDecor.Accent(g, JournalAccent.Sparkle, new RectangleF(bounds.Right - 65 * s, bounds.Top + 17 * s, 37 * s, 37 * s),
+                Color.FromArgb(248, 210, 180), 10);
         }
     }
 

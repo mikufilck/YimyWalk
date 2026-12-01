@@ -10,6 +10,8 @@ internal sealed class JournalBook : Panel
     private readonly List<JournalBookmark> _bookmarks = new();
     private readonly JournalTurn _turn = new();
     private Rectangle _paper;
+    private Rectangle _pageArea;
+    private bool _pagesParked;
     private Color _paperColor = UiTheme.DeskPaper;
 
     internal JournalBook(Panel pages, LinkLabel notice, PictureBox logo)
@@ -23,6 +25,11 @@ internal sealed class JournalBook : Panel
         Margin = Padding.Empty;
         Controls.AddRange(new Control[] { pages, notice, logo, _turn });
         notice.VisibleChanged += (_, _) => PerformLayout();
+        _turn.Ending += () =>
+        {
+            _pagesParked = false;
+            PlacePageControls();
+        };
     }
 
     internal void AddBookmark(ManagerPageId page, string label, Action turn)
@@ -45,31 +52,45 @@ internal sealed class JournalBook : Panel
 
     internal void Turn(Action changePage, bool forward)
     {
-        _turn.Finish();
-        if (!Visible || !SystemInformation.IsMenuAnimationEnabled || _pages.Width < 1 || _pages.Height < 1)
+        if (!Visible || !SystemInformation.IsMenuAnimationEnabled || _pageArea.IsEmpty)
         {
+            _turn.Finish();
             changePage();
             return;
         }
 
-        var outgoing = CapturePage();
+        var outgoing = _turn.Visible ? _turn.CopyCompletePage() : CapturePage();
+        _turn.Bounds = _pageArea;
+        _turn.Hold(outgoing);
         try
         {
+            // Park the live HWND tree outside the parent clip while the fold owns the page.
+            // It stays logically visible for layout and offscreen rendering.
+            _pagesParked = true;
+            PlacePageControls();
             changePage();
-            _turn.Bounds = _pages.Bounds;
-            _turn.Play(outgoing, CapturePage(), forward);
+            if (_turn.Visible) _turn.Play(CapturePage(), forward);
         }
         catch
         {
-            outgoing.Dispose();
+            _turn.Finish();
             throw;
         }
     }
 
+    internal void StopTurn() => _turn.Finish();
+
     private Bitmap CapturePage()
     {
-        var image = new Bitmap(_pages.Width, _pages.Height);
-        try { _pages.DrawToBitmap(image, _pages.ClientRectangle); return image; }
+        var image = new Bitmap(_pageArea.Width, _pageArea.Height);
+        try
+        {
+            using (var graphics = Graphics.FromImage(image)) graphics.Clear(_paperColor);
+            _pages.DrawToBitmap(image, _pages.ClientRectangle);
+            if (_notice.Visible && _notice.Height > 0)
+                _notice.DrawToBitmap(image, new Rectangle(0, _pages.Height, _notice.Width, _notice.Height));
+            return image;
+        }
         catch { image.Dispose(); throw; }
     }
 
@@ -79,10 +100,10 @@ internal sealed class JournalBook : Panel
         int Px(int logical) => LogicalToDeviceUnits(logical);
         _paper = new Rectangle(Px(35), Px(12), Math.Max(1, Width - Px(144)), Math.Max(1, Height - Px(34)));
         var inset = Px(13);
-        var noticeHeight = _notice.Visible ? _notice.GetPreferredSize(new Size(_paper.Width - inset * 2, 0)).Height : 0;
-        _pages.SetBounds(_paper.X + inset, _paper.Y + inset, Math.Max(1, _paper.Width - inset * 2),
-            Math.Max(1, _paper.Height - inset * 2 - noticeHeight));
-        _notice.SetBounds(_pages.Left, _pages.Bottom, _pages.Width, noticeHeight);
+        _pageArea = new Rectangle(_paper.X + inset, _paper.Y + inset,
+            Math.Max(1, _paper.Width - inset * 2), Math.Max(1, _paper.Height - inset * 2));
+        if (_pagesParked && _turn.Bounds != _pageArea) _turn.Finish();
+        PlacePageControls();
         var tabTop = _paper.Top + Px(28);
         var count = Math.Max(1, _bookmarks.Count);
         var showLogo = _paper.Bottom - tabTop >= Px(42) * count + Px(70);
@@ -96,7 +117,16 @@ internal sealed class JournalBook : Panel
             tab.SetBounds(x, tabTop + i * step, Px(100), tabHeight);
         }
         _logo.SetBounds(_paper.Right + Px(15), _paper.Bottom - Px(59), Px(70), showLogo ? Px(50) : 0);
-        if (_turn.Visible && _turn.Bounds != _pages.Bounds) _turn.Finish();
+    }
+
+    private void PlacePageControls()
+    {
+        var noticeHeight = _notice.Visible
+            ? Math.Min(_pageArea.Height - 1, _notice.GetPreferredSize(new Size(_pageArea.Width, 0)).Height)
+            : 0;
+        var x = _pagesParked ? -_pageArea.Width - 1 : _pageArea.X;
+        _pages.SetBounds(x, _pageArea.Y, _pageArea.Width, _pageArea.Height - noticeHeight);
+        _notice.SetBounds(x, _pages.Bottom, _pages.Width, noticeHeight);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -118,6 +148,15 @@ internal sealed class JournalBook : Panel
             using var line = new Pen(Color.FromArgb(72, 106, 58, 87), s);
             g.FillPath(fill, sheet);
             g.DrawPath(line, sheet);
+        }
+
+        using var flagShadow = new SolidBrush(Color.FromArgb(47, 77, 38, 62));
+        foreach (var bookmark in _bookmarks)
+        {
+            var bounds = (RectangleF)bookmark.Bounds;
+            bounds.Offset(1.5f * s, 2.5f * s);
+            using var silhouette = JournalBookmark.Ribbon(bounds, s);
+            g.FillPath(flagShadow, silhouette);
         }
 
         using var hole = new SolidBrush(Color.FromArgb(148, 92, 120));
@@ -150,8 +189,8 @@ internal sealed class JournalBookmark : Button
         Cursor = Cursors.Hand;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = Color.Transparent;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque
+            | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
 
     internal ManagerPageId Page { get; }
@@ -170,20 +209,46 @@ internal sealed class JournalBookmark : Button
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
 
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        ClipToRibbon();
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        ClipToRibbon();
+    }
+
+    private void ClipToRibbon()
+    {
+        if (Width < 2 || Height < 2) return;
+        using var shape = Ribbon(ClientRectangle, DeviceDpi / 96f);
+        Region = new Region(shape);
+    }
+
+    internal static GraphicsPath Ribbon(RectangleF bounds, float scale)
+    {
+        var inset = Math.Min(13 * scale, bounds.Width / 4);
+        var shape = new GraphicsPath();
+        shape.AddPolygon(new[]
+        {
+            new PointF(bounds.Left, bounds.Top), new PointF(bounds.Right, bounds.Top),
+            new PointF(bounds.Right - inset, bounds.Top + bounds.Height / 2), new PointF(bounds.Right, bounds.Bottom),
+            new PointF(bounds.Left, bounds.Bottom)
+        });
+        return shape;
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var s = DeviceDpi / 96f;
         var style = JournalStyle.For(Page);
-        using var tag = new GraphicsPath();
-        tag.AddPolygon(new[]
-        {
-            new PointF(0, s), new PointF(Width - 2 * s, s),
-            new PointF(Width - 13 * s, Height / 2f), new PointF(Width - 2 * s, Height - 3 * s),
-            new PointF(0, Height - 3 * s)
-        });
-        using var paper = new SolidBrush(IsCurrent || _hovered ? style.Bookmark : Color.FromArgb(230, style.Bookmark));
+        using var tag = Ribbon(ClientRectangle, s);
+        using var paper = new SolidBrush(IsCurrent || _hovered ? style.Bookmark : ControlPaint.Light(style.Bookmark, .10f));
         using var stroke = new Pen(Color.FromArgb(65, style.Ink), s);
         g.FillPath(paper, tag);
         g.DrawPath(stroke, tag);

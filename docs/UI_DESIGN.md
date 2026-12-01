@@ -1,6 +1,6 @@
 # 管理器界面约定
 
-最近调整为 2026-12-01。管理器是一册活页手账，左边是金色装订环，右边是五枚彩色书签。点击书签跳到对应页，Ctrl+PageUp / Ctrl+PageDown 可以前后翻页。启用 Windows 菜单动画时，前一页沿装订方向折起。首页保留作者手绘原帧和欢迎语，右边的票根选择角色和数量，齿孔下是「送到桌面」。[手账首页](assets/ui-overview.png)
+最近调整为 2026-12-02。管理器是一册活页手账，左边是金色装订环，右边是五枚彩色书签。点击书签跳到对应页，Ctrl+PageUp / Ctrl+PageDown 可以前后翻页。启用 Windows 菜单动画时，前一页沿装订方向折起。首页保留作者手绘原帧和欢迎语，右边的票根选择角色和数量，齿孔下是「送到桌面」。[手账首页](assets/ui-overview.png)
 
 实际桌宠上的右键入口参考了 [dsh-pet-indesktop](https://github.com/MerZlin/dsh-pet-indesktop)，桌面互动与手账式窗口各有用途的做法参考了 [PetDesktop](https://github.com/meyyy-G/pet-desktop)，角色预览与设置的关系参考了 [PixelPet](https://github.com/guscatalano/PixelPet#screenshots)。
 
@@ -17,11 +17,11 @@
 
 | 页面 | 内容 |
 | --- | --- |
-| 桌面 | 斜贴的角色照片和带蝴蝶结、铃铛、爪印邮戳的粉色票根。一次创建用的角色选择独立于默认角色，批量命令在「更多操作」 |
-| 桌宠 | 珊瑚色花名册配档案式详情。五组数值用“跟随全局”开关 + 数值框，喂食 / 恢复默认 / 移除固定在详情底部 |
-| 角色 | 淡紫相册用相框角固定预览，保留名称 / ID / 默认角色、刷新及设为默认。刷新按角色 ID 保留预览 |
-| 互动 | 两张错开的便签分别承载开关和数值，保留总开关影响范围 |
-| 设置 | 蓝色方格纸上的显示器图案配设置便签，保留缩放、显示器、窗口落脚和保存反馈 |
+| 桌面 | 斜贴的角色照片加星光，粉色票根加骨头贴。一次创建用的角色选择独立于默认角色，批量命令在「更多操作」 |
+| 桌宠 | 珊瑚色花名册配档案式详情，页角有名牌和骨头贴。五组数值用“跟随全局”开关 + 数值框，喂食 / 恢复默认 / 移除固定在详情底部 |
+| 角色 | 淡紫相册用相框角固定预览，照片角落放底片和星光。刷新按角色 ID 保留预览 |
+| 互动 | 两张错开的便签各有信封和爱心，分别承载开关和数值，保留总开关影响范围 |
+| 设置 | 蓝色方格纸上的显示器旁有回形针和齿轮，保留缩放、显示器、窗口落脚和保存反馈 |
 
 ## 视觉与素材
 
@@ -32,7 +32,7 @@
 ## 维护入口
 
 - `UiTheme`：颜色、字体、间距与控件工厂；按钮在同一入口设置图标、可访问名称和移除样式。按钮的实际尺寸提供留白，AntdUI Padding 不用于扩大按钮。
-- `JournalBook` / `JournalTurn`：绘制装订、书签和纸层，动画使用前后页的应用内渲染，结束后恢复实时视图。
+- `JournalBook` / `JournalTurn`：书签窗口区域按燕尾轮廓裁切，投影由封面绘制。翻页先覆盖一张完整的旧页，再把实时控件移出可见区域，动画结束时恢复。连续翻页从完整页面开始。
 - `JournalStyle` / `JournalNote`：每页配色、贴纸、胶带和便签纸。
 - `CharacterPostcard`：绘制首页贴纸照片与双拼色票根，使用实际控件处理选择、创建和键盘焦点。
 - `PetContextMenu`：脚下的右键按钮。宿主每帧用脚点和工作区调整位置，Windows 窗口区域只保留四个圆角按钮。动作按实例 ID 路由。托盘与全局菜单由 `CompanionMenuRenderer` 绘制。
@@ -51,15 +51,15 @@
 
 ```powershell
 .\.tools\dotnet\dotnet.exe build tools/ManagerUiSmoke/ManagerUiSmoke.csproj -c Release -p:Platform=x64
-.\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe --visual-review --output artifacts/journal-20261201
+.\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe --visual-review --output artifacts/journal-paint-20261201
 .\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe --live-preview
 .\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe --baseline
 .\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe
 .\tools\ManagerUiSmoke\bin\x64\Release\net8.0-windows\ManagerUiSmoke.exe --preview-pixels
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/desktop-input-smoke.ps1 -Output artifacts/journal-20261201
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/desktop-input-smoke.ps1
 ```
 
-`--visual-review` 使用临时设置和角色目录，创建一只咿米后输出默认和最小尺寸的五页图、切换角色后的首页，以及启用动画时的折页图。`--output` 可指定产物目录，默认 `artifacts/ui-review`。完整模式另验证票根批量创建、单只参数、刷新、清空、删除及保存失败重试。输入验收另用真实鼠标和键盘验证书签和前后翻页。
+`--visual-review` 使用临时设置和角色目录，创建一只咿米后输出默认和最小尺寸的五页图、切换角色后的首页及折页图。启用动画时还会核对「互动 → 角色」两页完整画面与动画结束后的一致性。完整模式另验证票根创建、单只参数、角色刷新、清空、删除及保存失败重试。输入验收用真实鼠标和键盘核对燕尾裁切、快速翻页和页面切换期间的画面。
 
 `--live-preview` 启动同一个应用宿主，使用临时设置与角色目录，生成一只咿米并打开管理器。使用托盘的「退出 YimyWalk」退出，随进程退出清理临时目录。
 

@@ -94,7 +94,7 @@ internal sealed class ManagerForm : Form
 
     private void TurnToPage(ManagerPageId pageId)
     {
-        if (pageId != _selectedPage) _book.Turn(() => SelectPage(pageId), pageId > _selectedPage);
+        if (pageId != _selectedPage) _book.Turn(() => ShowPage(pageId), pageId > _selectedPage);
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -108,6 +108,12 @@ internal sealed class ManagerForm : Form
     }
 
     public void SelectPage(ManagerPageId pageId)
+    {
+        _book.StopTurn();
+        ShowPage(pageId);
+    }
+
+    private void ShowPage(ManagerPageId pageId)
     {
         if (!_pages.TryGetValue(pageId, out var page))
         {
@@ -200,6 +206,7 @@ internal sealed class ManagerForm : Form
     public void HideToTray()
     {
         _refreshTimer.Stop();
+        _book.StopTurn();
         Hide();
     }
 
@@ -255,6 +262,7 @@ internal sealed class ManagerForm : Form
     {
         if (disposing)
         {
+            _book.StopTurn();
             _refreshTimer.Stop();
             _refreshTimer.Tick -= OnRefreshTick;
             _refreshTimer.Dispose();

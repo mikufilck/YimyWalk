@@ -86,6 +86,10 @@ internal sealed class SettingsPage : ManagerPage
             g.DrawLine(ink, Width * .32f, monitor.Bottom + 17 * s, Width * .68f, monitor.Bottom + 17 * s);
             var paw = Math.Min(monitor.Width * .40f, monitor.Height * .72f);
             UiMotifs.Paw(g, new RectangleF((Width - paw) / 2, monitor.Y + (monitor.Height - paw) / 2, paw, paw), graph.Color);
+            JournalDecor.Accent(g, JournalAccent.Paperclip, new RectangleF(18 * s, 6 * s, 34 * s, 34 * s),
+                Color.FromArgb(186, 156, 202), -23);
+            JournalDecor.Accent(g, JournalAccent.Gear, new RectangleF(Width - 57 * s, Height - 58 * s, 45 * s, 45 * s),
+                Color.FromArgb(164, 212, 216), 8);
         }
     }
     public override string PageTitle => "设置";

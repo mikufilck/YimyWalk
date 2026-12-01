@@ -118,6 +118,26 @@ internal static class Program
                 Pump(260);
                 Require(!turn.Visible && Prop(manager, "SelectedPage").ToString() == "Characters"
                     && albumTab.AccessibleDescription == "当前页", "bookmark turn settles on the active page");
+                if (SystemInformation.IsMenuAnimationEnabled)
+                {
+                    var pageHost = (Control)Field(manager, "_pageHost");
+                    foreach (var destination in new[] { "Interactions", "Characters" })
+                    {
+                        Descendants(manager).OfType<Button>().Single(button => button.Name == destination + "Bookmark").PerformClick();
+                        Require(turn.Visible && pageHost.Right <= 0, "live controls stay outside the fold during capture");
+                        using var frame = (Bitmap)Call(turn, "CopyCompletePage")!;
+                        if (destination == "Characters")
+                        {
+                            Pump(55);
+                            Capture("interactions-to-characters", turn);
+                        }
+                        Pump(260);
+                        Require(!turn.Visible && pageHost.Left > 0, "live controls return after the fold");
+                        using var livePage = new Bitmap(pageHost.Width, pageHost.Height);
+                        pageHost.DrawToBitmap(livePage, pageHost.ClientRectangle);
+                        AssertTurnFrameMatchesPage(frame, livePage, destination);
+                    }
+                }
                 manager.Size = manager.MinimumSize;
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
                 {
@@ -585,6 +605,24 @@ internal static class Program
             var preview = Descendants(page).FirstOrDefault(control => control.GetType().Name == "CharacterFramePreview");
             Require(preview is not null && preview.Width >= 220 && preview.Height >= 220, "character preview has usable size");
         }
+    }
+
+    static void AssertTurnFrameMatchesPage(Bitmap frame, Bitmap page, string name)
+    {
+        Require(frame.Size == page.Size, "the fold uses the full page size: " + name);
+        var samples = 0;
+        var differences = 0;
+        for (var y = 4; y < frame.Height; y += 8)
+        for (var x = 4; x < frame.Width; x += 8)
+        {
+            var held = frame.GetPixel(x, y);
+            var live = page.GetPixel(x, y);
+            if (Math.Abs(held.R - live.R) + Math.Abs(held.G - live.G) + Math.Abs(held.B - live.B) > 20)
+                differences++;
+            samples++;
+        }
+        Console.WriteLine($"JOURNAL COMPLETE_FRAME {name} DIFFERENCES={differences}/{samples}");
+        Require(differences * 100 < samples, "the fold frame matches the settled page: " + name);
     }
 
     static void AssertBrandLogo()

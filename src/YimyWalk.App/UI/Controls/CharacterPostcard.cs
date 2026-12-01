@@ -62,6 +62,9 @@ internal sealed class CharacterPostcard : Panel
         UiMotifs.Paw(g, RectangleF.Inflate(stamp, -10 * s, -10 * s), stampInk.Color);
         var emblem = new RectangleF(bounds.Left + 18 * s, bounds.Top + 17 * s, 58 * s, 39 * s);
         DrawBow(g, emblem);
+        if (seam - bounds.Top > 230 * s)
+            JournalDecor.Accent(g, JournalAccent.Bone, new RectangleF(bounds.Right - 70 * s, seam - 57 * s, 48 * s, 48 * s),
+                Color.FromArgb(248, 194, 165), -17);
         g.Restore(clip);
         g.DrawPath(stroke, paper);
         using var cutOut = new SolidBrush(BackColor);
@@ -133,6 +136,8 @@ internal sealed class CharacterPostcard : Panel
             g.Restore(state);
             JournalDecor.Tape(g, new RectangleF(8 * s, 13 * s, 93 * s, 23 * s), Color.FromArgb(223, 168, 203), -12);
             JournalDecor.Tape(g, new RectangleF(Width - 100 * s, Height - 42 * s, 87 * s, 23 * s), Color.FromArgb(244, 184, 169), -9);
+            JournalDecor.Accent(g, JournalAccent.Sparkle, new RectangleF(Width - 79 * s, 44 * s, 43 * s, 43 * s),
+                Color.FromArgb(255, 223, 170), 10);
         }
     }
 }
