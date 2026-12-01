@@ -1,3 +1,14 @@
+# 2026-12-02 v1.0.0 正式发布
+
+[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.0) 已发布并核对为 latest，Release ID `465238711`，正式版状态为 `draft=false`、`prerelease=false`。远端注解标签 `v1.0.0` 解引用为 `f95aabce6ef85445f0fb7c20fbfb7903b0c4df5b`。
+
+- ① 代码已实现。正式标签包含全屏自动收起、阵容恢复、进食效果、新版气泡和骨头专属台词。角色精灵 PNG 与 v0.3.2 一致。
+- ② 构建通过。从干净的发布提交构建 Windows x64 自包含包，`YimyWalk.exe` 文件版本为 `1.0.0.0`，产品版本带发布提交。发布目录及 ZIP 解包均输出 `PACKAGE PASS VERSION=1.0.0 FILES=17 CHECKSUMS=16`，ZIP 内容与发布目录逐文件比对。两份 GitHub 附件的字节数与服务端 SHA-256 均核对通过，发布后从 GitHub 下载并重新校验通过。
+- ③ Core 测试通过。发布构建复跑 Core 195 项、App 25 项，0 失败、0 跳过。GitHub Actions 的 [Windows 和 Ubuntu](https://github.com/mikufilck/YimyWalk/actions/runs/46717996391) 均通过。
+- ④ Windows 桌面已验证。验收范围见下一条。Windows 桌面未验证多屏、实际系统 DPI 切换、独占全屏、锁屏与休眠恢复。
+
+[Windows x64 ZIP](https://github.com/mikufilck/YimyWalk/releases/download/v1.0.0/yimywalk-v1.0.0-win-x64.zip) 为 70,134,594 字节，SHA-256 `D9AFA6FF0FBAD82BFF9D8916D066145A018B274683D25F8E7F3964A1A75A5F26`。[SHA256SUMS.txt](https://github.com/mikufilck/YimyWalk/releases/download/v1.0.0/SHA256SUMS.txt) 随附。本地构建与附件证据位于 `artifacts/release-1.0.0/`。
+
 # 2026-12-02 1.0.0 发布验收
 
 基线 `30f39a5`。版本真源升为 1.0.0。设置页新增可选的全屏收起。阵容沿用原子设置文件保存，旧设置首次启动创建一只默认角色，显式清空保存为空阵容。恢复按每批至多 8 只推进，保留角色、数量和单只覆盖，从当前默认显示器重新登场。用户追加气泡重绘和骨头台词，角色精灵 PNG 字节保持原样。
