@@ -59,6 +59,32 @@ public sealed class BehaviorPacingTests
         Assert.Equal(VirtualFoodState.Claimed, target.State);
     }
 
+    [Fact]
+    public void SatietyStartsWalkingEarlierAndIncreasesJumpChanceWithoutOverridingZero()
+    {
+        using var definition = Configured(idleSeconds: 1f, walkSeconds: 5f);
+        var hungry = new PetInstance(definition, new Vector2(200, 720)) { State = PetState.Idle };
+        var full = new PetInstance(definition, new Vector2(350, 720)) { State = PetState.Idle };
+        Assert.True(full.Feed());
+        full.State = PetState.Idle;
+        var engine = Engine();
+        for (var i = 0; i < 7; i++) engine.Tick(new[] { hungry, full }, 0.1);
+        Assert.Equal(PetState.Idle, hungry.State);
+        Assert.Equal(PetState.Walk, full.State);
+        Assert.Equal(5f, full.WalkTargetSeconds);
+
+        hungry.StartWalking(FacingDirection.Right);
+        hungry.JumpAttemptDelay = full.JumpAttemptDelay = 0;
+        engine.Tick(full, 0.1);
+        Assert.Equal(PetState.Walk, full.State);
+
+        engine.JumpDesire = .4f;
+        full.JumpAttemptDelay = 0;
+        engine.Tick(new[] { hungry, full }, 0.1);
+        Assert.Equal(PetState.Walk, hungry.State);
+        Assert.Equal(PetState.JumpCharge, full.State);
+    }
+
     private static CharacterDefinition Configured(float idleSeconds, float walkSeconds)
     {
         var directory = TestSpriteFactory.WriteSprite(96, 96, false);

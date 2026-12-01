@@ -38,6 +38,7 @@ public sealed class VirtualFoodSystem
 
     public int MaxTargets { get; }
     public IReadOnlyList<VirtualFoodTarget> Targets => _targets;
+    public event Action<PetInstance>? FoodConsumed;
 
     public VirtualFoodTarget Spawn(Vector2 position)
     {
@@ -53,39 +54,45 @@ public sealed class VirtualFoodSystem
     public bool TryClaim(PetInstance pet, Guid targetId)
     {
         ArgumentNullException.ThrowIfNull(pet);
-        if (pet.State is not (PetState.Idle or PetState.Walk))
+        if (pet.IsSatiated || pet.State is not (PetState.Idle or PetState.Walk))
             return false;
         var target = _targets.FirstOrDefault(item => item.Id == targetId);
         if (target is null || target.State != VirtualFoodState.Available) return false;
         if (_targets.Any(item => item.State == VirtualFoodState.Claimed && item.ClaimantId == pet.InstanceId)) return false;
+        Claim(pet, target);
+        return true;
+    }
+
+    private static void Claim(PetInstance pet, VirtualFoodTarget target)
+    {
         target.State = VirtualFoodState.Claimed;
         target.ClaimantId = pet.InstanceId;
         target.AgeSeconds = 0;
         pet.FoodTargetPosition = target.Position;
-        return true;
     }
 
     public void Prepare(IReadOnlyCollection<PetInstance> pets, bool defaultWalkEnabled)
     {
         foreach (var pet in pets) pet.FoodTargetPosition = null;
-        foreach (var target in _targets.Where(target => target.State == VirtualFoodState.Available))
-        {
-            var nearest = pets.Where(pet => CanApproach(pet, target, defaultWalkEnabled)
-                    && !_targets.Any(other => other.State == VirtualFoodState.Claimed && other.ClaimantId == pet.InstanceId))
-                .MinBy(pet => Vector2.DistanceSquared(pet.FootPosition, target.Position));
-            if (nearest is not null) TryClaim(nearest, target.Id);
-        }
+        if (_targets.Count == 0) return;
         foreach (var target in _targets.Where(target => target.State == VirtualFoodState.Claimed))
         {
             var pet = pets.FirstOrDefault(pet => pet.InstanceId == target.ClaimantId);
-            if (pet is not null && CanApproach(pet, target, defaultWalkEnabled))
+            if (pet is not null && pet.FoodTargetPosition is null && CanApproach(pet, target, defaultWalkEnabled))
                 pet.FoodTargetPosition = target.Position;
             else Release(target, pet);
+        }
+        foreach (var target in _targets.Where(target => target.State == VirtualFoodState.Available))
+        {
+            var nearest = pets.Where(pet => pet.FoodTargetPosition is null && CanApproach(pet, target, defaultWalkEnabled))
+                .MinBy(pet => Vector2.DistanceSquared(pet.FootPosition, target.Position));
+            if (nearest is not null) Claim(nearest, target);
         }
     }
 
     private static bool CanApproach(PetInstance pet, VirtualFoodTarget target, bool defaultWalkEnabled)
         => pet.State is PetState.Idle or PetState.Walk
+            && !pet.IsSatiated
             && pet.BehaviorOverrides.ResolveWalkEnabled(defaultWalkEnabled)
             && Math.Abs(pet.FootPosition.Y - target.Position.Y) <= 2f;
 
@@ -135,18 +142,14 @@ public sealed class VirtualFoodSystem
 
             var offset = target.Position - pet.FootPosition;
             var distance = offset.Length();
-            if (distance <= 2f)
+            if (distance <= 2f && pet.Feed(0.5f))
             {
-                pet.Feed(0.5f);
                 pet.FoodTargetPosition = null;
                 target.State = VirtualFoodState.Consumed;
                 target.ClaimantId = pet.InstanceId;
                 target.VisibleScale = 1f;
-                continue;
+                FoodConsumed?.Invoke(pet);
             }
-
-            // Motion belongs to PetEngine. This system only owns target intent
-            // and consumption, never pet position, velocity or movement state.
         }
     }
 

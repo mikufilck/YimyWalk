@@ -69,8 +69,7 @@ internal sealed class OverviewPage : ManagerPage
         AddRow(layout, footer);
 
         more.Click += (_, _) => _desktopMenu.Show(more, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
-        _desktopMenu.Items.Add("喂食全部", null, (_, _) => Host.FeedAll());
-        _desktopMenu.Items.Add("投放食物", null, (_, _) => Host.SpawnVirtualFood());
+        _desktopMenu.Items.Add(UiText.DropFood, null, (_, _) => Host.SpawnVirtualFood());
         _pauseAll.Click += (_, _) =>
         {
             if (Host.IsPaused) Host.ResumePets();

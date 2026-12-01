@@ -22,6 +22,7 @@ public sealed class PetEngine
     // an explicit target action and get a separate finite ceiling so a normal
     // desktop-height window can be reached without making every jump huge.
     public const float WindowJumpSpeedMultiplier = 6f;
+    private const float SatiatedActivityMultiplier = 1.5f;
 
     private readonly IRandomSource _random;
     public bool HungerEnabled { get; set; } = true;
@@ -51,10 +52,12 @@ public sealed class PetEngine
     public void Tick(PetInstance pet, double deltaSeconds)
     {
         ArgumentNullException.ThrowIfNull(pet);
-        var delta = (float)(double.IsFinite(deltaSeconds) ? Math.Clamp(deltaSeconds, 0, MaxDeltaSeconds) : 0);
+        var elapsed = double.IsFinite(deltaSeconds) ? Math.Clamp(deltaSeconds, 0, MaxDeltaSeconds) : 0;
+        var delta = (float)elapsed;
         if (delta <= 0) return;
         var previousState = pet.State;
         var previousPosition = pet.FootPosition;
+        pet.AdvanceNeeds(elapsed, HungerEnabled, NeedRate);
         TickCore(pet, delta);
         // A transition starts its own animation at frame zero. Reassigning Walk
         // while following food must not restart it on every simulation update.
@@ -76,7 +79,6 @@ public sealed class PetEngine
 
     private void TickCore(PetInstance pet, float delta)
     {
-        pet.AdvanceNeeds(delta, HungerEnabled, NeedRate);
         if (!Surface.IsValid)
         {
             RelocateToSurface(pet, Surface.WorkingAreaForPoint(pet.FootPosition));
@@ -138,6 +140,7 @@ public sealed class PetEngine
         }
 
         if (pet.State is PetState.Idle or PetState.Walk
+            && !pet.IsSatiated
             && pet.FoodTargetPosition is { } food
             && pet.BehaviorOverrides.ResolveWalkEnabled(DefaultWalkEnabled)
             && Math.Abs(food.Y - pet.FootPosition.Y) <= 2f)
@@ -212,7 +215,8 @@ public sealed class PetEngine
                     // distributed instead of being re-rolled on every tick.
                     if (pet.IdleTargetSeconds <= 0)
                         pet.IdleTargetSeconds = RandomDelay(idleMin, idleMax);
-                    if (pet.StateTime >= pet.IdleTargetSeconds)
+                    var readiness = pet.StateTime * (pet.IsSatiated ? SatiatedActivityMultiplier : 1f);
+                    if (readiness >= pet.IdleTargetSeconds)
                     {
                         var walkMin = Math.Max(0, pet.Definition.Defaults.WalkSecondsMin) / activityRate;
                         var walkMax = Math.Max(walkMin, pet.Definition.Defaults.WalkSecondsMax) / activityRate;
@@ -385,6 +389,7 @@ public sealed class PetEngine
         if (pet.JumpAttemptDelay > 0 || pet.State != PetState.Walk)
             return;
         var desire = pet.BehaviorOverrides.ResolveJumpDesire(JumpDesire);
+        if (pet.IsSatiated) desire = Math.Min(1, desire * SatiatedActivityMultiplier);
         var windowDesire = pet.BehaviorOverrides.ResolveWindowJumpDesire(WindowJumpDesire);
         pet.JumpAttemptDelay = RandomDelay(InitialJumpDelayMin, InitialJumpDelayMax);
 

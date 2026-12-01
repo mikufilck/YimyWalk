@@ -1,20 +1,27 @@
+using YimyWalk.App.Rendering;
+
 namespace YimyWalk.App.Windows;
 
 internal sealed class FoodWindow : Form
 {
     private float _scale = 1f;
+    private Point _ground;
+    private readonly FoodKind _kind;
+    private Bitmap? _artwork;
 
-    public FoodWindow(Point location)
+    public FoodWindow(Point ground) : this(ground, FoodKind.BoneBiscuit) { }
+
+    internal FoodWindow(Point ground, FoodKind kind)
     {
+        _ground = ground;
+        _kind = kind;
         FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         TopMost = false;
-        ClientSize = new Size(20, 20);
-        Location = location;
-        BackColor = Color.LemonChiffon;
-        Opacity = 0.99;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        ClientSize = new Size(FoodRenderer.LogicalSize, FoodRenderer.LogicalSize);
+        Location = new Point(ground.X - FoodRenderer.LogicalSize / 2, ground.Y - FoodRenderer.LogicalSize);
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -45,24 +52,48 @@ internal sealed class FoodWindow : Form
         }
     }
 
-    public void UpdateTarget(Point location, float scale)
+    public void UpdateTarget(Point ground, float scale)
     {
-        if (Location == location && _scale == Math.Clamp(scale, 0f, 1f)) return;
-        _scale = Math.Clamp(scale, 0f, 1f);
-        Location = location;
-        Invalidate();
-        if (_scale <= 0) Hide();
+        var nextScale = Math.Clamp(scale, 0f, 1f);
+        if (_ground == ground && _scale == nextScale) return;
+        _ground = ground;
+        _scale = nextScale;
+        if (_scale <= 0 && IsHandleCreated) NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
+        else if (IsHandleCreated) Present(DeviceDpi);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    internal void ShowPassive()
     {
-        base.OnPaint(e);
-        var size = Math.Max(1, (int)Math.Round(16 * _scale));
-        var rect = new Rectangle((ClientSize.Width - size) / 2, (ClientSize.Height - size) / 2, size, size);
-        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var brush = new SolidBrush(Color.Gold);
-        using var outline = new Pen(Color.DarkOrange, 2);
-        e.Graphics.FillEllipse(brush, rect);
-        e.Graphics.DrawEllipse(outline, rect);
+        var handle = Handle;
+        Present(DeviceDpi);
+        var zOrder = TopMost ? NativeMethods.HWND_TOPMOST : IntPtr.Zero;
+        uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE;
+        if (!TopMost) flags |= NativeMethods.SWP_NOZORDER;
+        if (!NativeMethods.SetWindowPos(handle, zOrder, 0, 0, 0, 0, flags))
+            throw new System.ComponentModel.Win32Exception();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        if (IsHandleCreated) Present(e.DeviceDpiNew);
+    }
+
+    private void Present(int dpi)
+    {
+        var size = Math.Max(1, (int)Math.Round(FoodRenderer.LogicalSize * dpi / 96f * _scale));
+        if (_artwork?.Width != size)
+        {
+            var next = FoodRenderer.Render(_kind, size);
+            _artwork?.Dispose();
+            _artwork = next;
+        }
+        LayeredWindowRenderer.Present(Handle, _artwork!, new Point(_ground.X - size / 2, _ground.Y - size));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _artwork?.Dispose();
+        base.Dispose(disposing);
     }
 }

@@ -97,7 +97,7 @@ graph TD
 | `Simulation/PetSession.cs` | `PetSession` | **实例所有权枢纽**：定义注册/替换、创建/删除/清空、暂停、喂食、事件、可选 `HardLimit` |
 | `Simulation/PetBehaviorOverrides.cs` | `BooleanOverride`、`PetBehaviorOverrides` | 单实例「跟随/开/关/自定义」三态解析与钳制 |
 | `Simulation/DialogueScheduler.cs` | `DialogueScheduler`、`DialogueBubble` | 气泡准入：全局可见上限、每宠冷却、过期回收 |
-| `Simulation/VirtualFoodSystem.cs` | `VirtualFoodSystem`、`VirtualFoodTarget`、`VirtualFoodState` | 程序生成食物目标的生成/认领/消费/超时；通过目标意图让引擎移动，由 PetSession 统一推进 |
+| `Simulation/VirtualFoodSystem.cs` | `VirtualFoodSystem`、`VirtualFoodTarget`、`VirtualFoodState` | 单份食物的生成、认领、消费、超时和进食事件。通过目标意图让引擎移动，由 PetSession 统一推进 |
 | `Simulation/BatchRequestQueue.cs` | `BatchRequestQueue<T>` | 平台无关的延迟工厂队列（`Enqueue/Drain(max)/Cancel`） |
 | `Properties/AssemblyInfo.cs` | — | `InternalsVisibleTo("YimyWalk.Core.Tests")` |
 
@@ -126,7 +126,7 @@ graph TD
 | `Startup/StartupFailure.cs` | MessageBox + `startup-error.log`；退出码 2（已知诊断）/ 1（未知异常） |
 | `Windows/PetWindow.cs` | 每实例一个分层无激活窗口：选帧/呈现、跟踪所在屏 DPI、**Alpha 命中测试**、拖拽与抛掷测速 |
 | `Windows/BubbleWindow.cs` | 咿米逐像素 Alpha 气泡窗口：整窗穿透 / 不激活，跟随宠物与 DPI，钳制到所在屏工作区 |
-| `Windows/FoodWindow.cs` | 20×20 无激活且整窗输入透明的食物窗口，金色圆点随消耗缩放 |
+| `Windows/FoodWindow.cs` / `Rendering/FoodRenderer.cs` | 非激活、整窗点击穿透的图案食物，沿工作区底部锚点缩放 |
 | `Windows/NativeMethods.cs` | **唯一 Win32 P/Invoke 集中地** |
 | `UI/ManagerForm.cs` | 管理器外壳：书签与键盘翻页、自定义标题栏、页面缓存、可见时 200 ms 刷新；普通关闭隐藏回托盘 |
 | `UI/ManagerPage.cs` | 页面基类、标题、可选说明与页签对应贴纸 |

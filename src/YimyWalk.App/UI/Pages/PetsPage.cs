@@ -24,7 +24,6 @@ internal sealed class PetsPage : ManagerPage
     private readonly NumberOverrideEditor _climbDesire = new(0m, 100m, 1m, 0, 100);
     private readonly NumberOverrideEditor _windowJumpDesire = new(0m, 100m, 1m, 0, 100);
     private readonly AntdUI.Button _remove = UiTheme.CreateButton("移除桌宠", icon: "trash", danger: true);
-    private readonly AntdUI.Button _feed = UiTheme.CreateButton("喂食", primary: true, icon: "bone");
     private readonly AntdUI.Button _reset = UiTheme.CreateButton("恢复默认", icon: "reset");
     private readonly Panel _detailBody = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel _footer = UiLayout.Stack();
@@ -73,12 +72,6 @@ internal sealed class PetsPage : ManagerPage
         _remove.Click += (_, _) =>
         {
             if (_editingId is { } id) Host.RemovePet(id);
-            RefreshFromHost();
-        };
-        _feed.Click += (_, _) =>
-        {
-            if (_editingId is not { } id) return;
-            SetOperation(Host.FeedPet(id) ? "已喂食。" : "当前动作无法喂食。");
             RefreshFromHost();
         };
         _reset.Click += (_, _) =>
@@ -146,7 +139,7 @@ internal sealed class PetsPage : ManagerPage
         _detailBody.Controls.Add(content);
         var actions = UiLayout.Flow();
         actions.Padding = new Padding(0, 12, 0, 0);
-        actions.Controls.Add(_feed); actions.Controls.Add(_reset); actions.Controls.Add(_remove);
+        actions.Controls.Add(_reset); actions.Controls.Add(_remove);
         _operation.Visible = false;
         UiLayout.AddRow(_footer, _operation); UiLayout.AddRow(_footer, actions);
         _footer.Dock = DockStyle.Bottom;
@@ -243,9 +236,9 @@ internal sealed class PetsPage : ManagerPage
         if (pet is null) { _preview.ShowIdleFrame(null); return; }
         _detailTitle.Text = UiText.CharacterName(pet.Definition.DisplayName);
         _detailMeta.Text = $"编号 {pet.InstanceId.ToString("N")[..8]}";
-        _runtime.Text = $"状态：{UiText.PetStateLabel(pet.State)} · 饥饿：{pet.Hunger:0.0}\n位置：{pet.Position.X:0}, {pet.Position.Y:0}";
+        var appetite = pet.IsSatiated ? "饱腹" : $"饥饿：{pet.Hunger:0.0}";
+        _runtime.Text = $"状态：{UiText.PetStateLabel(pet.State)} · {appetite}\n位置：{pet.Position.X:0}, {pet.Position.Y:0}";
         _preview.ShowIdleFrame(pet.Definition);
-        _feed.Enabled = pet.State is PetState.Idle or PetState.Walk;
         _reset.Enabled = pet.ScaleOverride is not null || pet.BehaviorOverrides != PetBehaviorOverrides.Inherit;
         _syncing = true;
         try

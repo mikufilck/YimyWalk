@@ -6,6 +6,8 @@ namespace YimyWalk.App.UI;
 /// <summary>UI-facing Chinese labels for values that are stored as enums.</summary>
 internal static class UiText
 {
+    internal const string DropFood = "投放食物";
+
     public static string CharacterName(string name) => name switch
     {
         "咿米_Yimy" => "咿米",

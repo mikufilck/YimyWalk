@@ -116,7 +116,7 @@ public sealed class PetSession : IDisposable
                 InstanceFaulted?.Invoke(pet, error);
             }
         }
-        VirtualFood.Tick(pets, deltaSeconds, DefaultWalkEnabled);
+        VirtualFood.Tick(Instances, deltaSeconds, DefaultWalkEnabled);
     }
 
     public void Pause() => IsPaused = true;

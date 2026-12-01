@@ -24,7 +24,7 @@ internal sealed class PetContextMenu : ToolStripDropDown
         Padding = Padding.Empty;
         Font = UiTheme.BodyFont;
         Renderer = new ButtonRenderer();
-        _feed = AddAction("喂食", id => _host.FeedPet(id));
+        _feed = AddAction(UiText.DropFood, _ => _host.SpawnVirtualFood());
         _feed.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
         _feed.ImageScaling = ToolStripItemImageScaling.None;
         _walk = AddAction("停止走动", ToggleWalk);
@@ -63,7 +63,6 @@ internal sealed class PetContextMenu : ToolStripDropDown
 
     private void RefreshActions(PetInstance pet)
     {
-        _feed.Enabled = pet.State is PetState.Idle or PetState.Walk;
         var walkLabel = pet.BehaviorOverrides.ResolveWalkEnabled(_host.DefaultWalkEnabled) ? "停止走动" : "允许走动";
         if (_walk.Text != walkLabel) _walk.AccessibleName = _walk.Text = walkLabel;
     }
@@ -95,7 +94,8 @@ internal sealed class PetContextMenu : ToolStripDropDown
         foreach (ToolStripItem item in Items)
         {
             item.Margin = new Padding(item == _feed ? 0 : gap, 0, 0, 0);
-            item.Size = new Size(Scale(item == _walk ? 92 : 64), height);
+            var width = item == _feed ? 106 : item == _walk ? 92 : 64;
+            item.Size = new Size(Scale(width), height);
             x += item.Margin.Left;
             using var pill = ButtonShape(new Rectangle(x, 0, item.Width, height));
             region.Union(pill);

@@ -10,6 +10,7 @@ public sealed class PetInstance
 
     private float? _scaleOverride;
     private PetState _state;
+    private double _satietySeconds;
 
     public PetInstance(CharacterDefinition definition, Vector2 footPosition, Guid? instanceId = null)
     {
@@ -47,6 +48,7 @@ public sealed class PetInstance
     public bool IsDragging => State == PetState.Dragged;
     internal Vector2? FoodTargetPosition { get; set; }
     public float Hunger { get; private set; }
+    public bool IsSatiated => _satietySeconds > 0;
     public float Boredom { get; private set; }
     public PetBehaviorOverrides BehaviorOverrides { get; set; } = PetBehaviorOverrides.Inherit;
 
@@ -127,19 +129,22 @@ public sealed class PetInstance
 
     public bool Feed(float amount = 0.35f)
     {
-        if (State is not (PetState.Idle or PetState.Walk))
+        if (IsSatiated || State is not (PetState.Idle or PetState.Walk))
             return false;
         if (!float.IsFinite(amount) || amount <= 0) return false;
         Hunger = Math.Clamp(Hunger - amount, 0f, 1f);
+        _satietySeconds = 30;
         State = PetState.Eat;
         StateTime = 0;
         Velocity = Vector2.Zero;
         return true;
     }
 
-    internal void AdvanceNeeds(float deltaSeconds, bool hungerEnabled, float needRate)
+    internal void AdvanceNeeds(double deltaSeconds, bool hungerEnabled, float needRate)
     {
-        var delta = Math.Clamp(deltaSeconds, 0f, (float)PetEngine.MaxDeltaSeconds);
+        var delta = (float)deltaSeconds;
+        _satietySeconds -= deltaSeconds;
+        if (_satietySeconds < 1e-9) _satietySeconds = 0;
         var rate = Math.Clamp(float.IsFinite(needRate) ? needRate : 1f, 0f, 4f);
         if (hungerEnabled)
             Hunger = Math.Clamp(Hunger + Definition.Defaults.HungerIncreasePerMinute / 60f * delta * rate, 0f, 1f);

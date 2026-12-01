@@ -151,6 +151,7 @@ internal static class Program
                 }
                 manager.ClientSize = initialSize;
                 Page("Overview");
+                SaveFoodArtwork(output);
                 RunChromeRegression();
                 return 0;
             }
@@ -626,6 +627,32 @@ internal static class Program
         }
         Console.WriteLine($"JOURNAL COMPLETE_FRAME {name} DIFFERENCES={differences}/{samples}");
         Require(differences * 100 < samples, "the fold frame matches the settled page: " + name);
+    }
+
+    static void SaveFoodArtwork(string output)
+    {
+        var preview = Descendants(VisiblePage()).Single(control => control.Name == "PostcardRolePreview");
+        var definition = (YimyWalk.Core.Characters.CharacterDefinition)Prop(preview, "Definition");
+        var cache = (YimyWalk.App.Rendering.FrameSurfaceCache)Prop(host, "SurfaceCache");
+        using var original = cache.Acquire(definition, definition.SelectFrame(YimyWalk.Core.Characters.FrameKind.Idle, 0), mirrored: false);
+        using var sheet = new Bitmap(750, 450);
+        using var graphics = Graphics.FromImage(sheet);
+        graphics.Clear(Color.FromArgb(252, 244, 242));
+        graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        graphics.DrawImage(original.Surface.Bitmap, new Rectangle(12, 22, 400, 400));
+        var kinds = Enum.GetValues<YimyWalk.App.Rendering.FoodKind>();
+        for (var index = 0; index < kinds.Length; index++)
+        {
+            using var full = YimyWalk.App.Rendering.FoodRenderer.Render(kinds[index], 104);
+            using var desktop = YimyWalk.App.Rendering.FoodRenderer.Render(kinds[index],
+                YimyWalk.App.Rendering.FoodRenderer.LogicalSize * manager.DeviceDpi / 96);
+            Require(full.GetPixel(0, 0).A == 0 && full.GetPixel(full.Width / 2, full.Height * 3 / 5).A > 0,
+                "food silhouette has painted pixels and a transparent corner");
+            graphics.DrawImageUnscaled(full, 410 + index * 110, 167);
+            graphics.DrawImageUnscaled(desktop, 433 + index * 110, 422 - desktop.Height);
+        }
+        sheet.Save(Path.Combine(output, "food-art.png"));
+        Console.WriteLine($"FOOD_ART count={kinds.Length} TRANSPARENT_SILHOUETTES=PASS");
     }
 
     static void AssertBrandLogo()

@@ -35,6 +35,53 @@ public sealed class FoodMotionRegressionTests
     }
 
     [Fact]
+    public void TheNextHelpingGoesToAnotherPetWhileTheClosestPetIsFull()
+    {
+        using var session = CreateSession();
+        var first = session.Instances.Single();
+        var second = session.Create(first.Definition.Id, new Vector2(260, 720));
+        var eaters = new List<Guid>();
+        session.VirtualFood.FoodConsumed += pet => eaters.Add(pet.InstanceId);
+        session.VirtualFood.Spawn(new Vector2(130, 720));
+        for (var i = 0; i < 12; i++) session.Tick(0.1);
+        Assert.Equal(new[] { first.InstanceId }, eaters);
+        Assert.True(first.IsSatiated);
+        Assert.False(second.IsSatiated);
+
+        var next = session.VirtualFood.Spawn(new Vector2(130, 720));
+        session.Tick(0.1);
+        Assert.Equal(second.InstanceId, next.ClaimantId);
+        for (var i = 0; i < 27; i++) session.Tick(0.1);
+        Assert.Equal(new[] { first.InstanceId, second.InstanceId }, eaters);
+        Assert.True(second.IsSatiated);
+        Assert.Empty(session.VirtualFood.Targets);
+    }
+
+    [Fact]
+    public void SatietyLastsThirtySimulationSecondsAndRejectsFeedingUntilItExpires()
+    {
+        using var session = CreateSession();
+        var pet = session.Instances.Single();
+        var first = session.VirtualFood.Spawn(pet.FootPosition);
+        session.Tick(0.1);
+        Assert.Equal(VirtualFoodState.Consumed, first.State);
+        session.DefaultWalkEnabled = false;
+        session.Pause();
+        for (var i = 0; i < 310; i++) session.Tick(0.1);
+        Assert.True(pet.IsSatiated);
+        session.Resume();
+        for (var i = 0; i < 299; i++) session.Tick(0.1);
+
+        var next = session.VirtualFood.Spawn(pet.FootPosition);
+        Assert.True(pet.IsSatiated);
+        Assert.False(session.VirtualFood.TryClaim(pet, next.Id));
+        Assert.False(pet.Feed());
+        session.Tick(0.1);
+        Assert.False(pet.IsSatiated);
+        Assert.True(session.VirtualFood.TryClaim(pet, next.Id));
+    }
+
+    [Fact]
     public void InstanceWalkOverrideAndDragReleaseTheFoodClaim()
     {
         using var session = CreateSession();

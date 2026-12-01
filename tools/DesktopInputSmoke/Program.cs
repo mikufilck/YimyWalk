@@ -378,14 +378,19 @@ try
     Require(desktopMenu.Visible, "more actions opens the desktop menu");
     ClickMenuEntry(desktopMenu, "投放食物");
     Pump(50);
-    Require((int)Property(host, "VirtualFoodCount") > 0, "virtual food entry creates a target");
+    Require((int)Property(host, "VirtualFoodCount") == 1, "one click places exactly one serving");
     Console.WriteLine("MANAGER VIRTUAL_FOOD_CREATE=PASS");
     var foodWindow = ((System.Collections.IDictionary)PrivateField(host, "_foodWindows")).Values.Cast<Form>().Single();
-    var foodPoint = new Point(foodWindow.Left + 10, foodWindow.Top + 10);
+    var foodPoint = new Point(foodWindow.Left + foodWindow.Width / 2, foodWindow.Top + foodWindow.Height / 2);
     Require(Native.SendHitTest(foodWindow.Handle, foodPoint) == new IntPtr(-1), "food hit test is transparent");
     Require(Native.SendMessage(foodWindow.Handle, 0x0021, IntPtr.Zero, IntPtr.Zero) == new IntPtr(3), "food does not activate");
     VerifyPassiveWindowsAcrossProcesses(app, hostSettingsRoot);
     var foodArea = Property(Property(session, "Surface"), "SpawnArea");
+    var centerX = (float)Property(foodArea, "Left") + (float)Property(foodArea, "Width") * 0.5f;
+    var groundY = (float)Property(foodArea, "Bottom");
+    Console.WriteLine($"FOOD DESKTOP bounds={foodWindow.Bounds} dpi={foodWindow.DeviceDpi} expected=({centerX},{groundY}) native={Native.Describe(foodWindow.Handle)}");
+    Require(Math.Abs(foodWindow.Left + foodWindow.Width / 2 - centerX) <= 1 && Math.Abs(foodWindow.Bottom - groundY) <= 1,
+        "the food illustration rests at the center of the desktop floor");
     var foodStart = new System.Numerics.Vector2((float)Property(foodArea, "Left") + (float)Property(foodArea, "Width") * 0.5f - 60,
         (float)Property(foodArea, "Bottom"));
     var createFoodPet = session.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -411,16 +416,29 @@ try
     Invoke(hostType, host, "ClearPets");
     Pump(50);
     Require((int)Property(host, "VirtualFoodCount") == 0, "clear removes virtual food targets");
-    Invoke(hostType, host, "CreateMany", "cat", 1);
-    Pump(100);
-    var feedPet = First(Property(windowsRegistry, "Windows"));
-    var feedInstance = Property(feedPet, "Instance");
-    WaitUntil(() => !string.Equals(State(feedInstance), "Fall", StringComparison.Ordinal), 5000, "feed pet reaches a feedable state");
-    ClickSceneControl(moreButton);
-    ClickMenuEntry(desktopMenu, "喂食全部");
-    Pump(50);
-    Require(string.Equals(State(feedInstance), "Eat", StringComparison.Ordinal), "feed-all entry starts eating state");
-    Console.WriteLine("MANAGER FEED_ALL=PASS");
+    manager.Hide();
+    probe.Activate();
+    var closePet = createFoodPet.Invoke(session, new object[] { "cat", new System.Numerics.Vector2(centerX - 45, groundY) })!;
+    var farPet = createFoodPet.Invoke(session, new object[] { "cat", new System.Numerics.Vector2(centerX + 150, groundY) })!;
+    WaitUntil(() => State(closePet) == "Idle" && State(farPet) == "Idle", 3000, "two pets land near the serving");
+    var farWindow = ((System.Collections.IEnumerable)Property(windowsRegistry, "Windows")).Cast<Form>()
+        .Single(window => ReferenceEquals(Property(window, "Instance"), farPet));
+    var dropMenu = OpenPetMenu(farWindow, host);
+    ClickMenuEntry(dropMenu, "投放食物");
+    Require((int)Property(host, "VirtualFoodCount") == 1 && State(farPet) != "Eat",
+        "pet toolbar puts down exactly one serving without directly feeding its owner");
+    WaitUntil(() => (bool)Property(closePet, "IsSatiated"), 4500, "the closer pet eats first");
+    Require(!(bool)Property(farPet, "IsSatiated"), "one serving can be eaten by one pet");
+    WaitUntil(() => (int)Property(host, "VirtualFoodCount") == 0, 2000, "the first serving shrinks away");
+    ClickMenuEntry(OpenPetMenu(farWindow, host), "投放食物");
+    Require((int)Property(host, "VirtualFoodCount") == 1, "a second click places one more serving");
+    WaitUntil(() => (bool)Property(farPet, "IsSatiated"), 6000, "the second pet eats while the first is full");
+    Require((bool)Property(closePet, "IsSatiated"), "the first pet is still full");
+    Invoke(hostType, host, "ShowManager");
+    Invoke(manager.GetType(), manager, "SelectPet", (Guid)Property(closePet, "InstanceId"));
+    Require(Descendants(manager).OfType<Label>().Any(label => label.Visible && label.Text.Contains("饱腹", StringComparison.Ordinal)),
+        "pet details display satiety");
+    Console.WriteLine("PET FOOD_SINGLE_SERVING_SHARED_SATIETY=PASS");
     Invoke(hostType, host, "ClearPets");
     manager.Hide();
     probe.Activate();
@@ -746,13 +764,12 @@ static void VerifyPassiveWindowsAcrossProcesses(Assembly app, string sandbox)
             object[] constructor = typeName == "FoodWindow" ? new object[] { point } : new object[] { "click-through", point };
             using var window = (Form)Activator.CreateInstance(app.GetType("YimyWalk.App.Windows." + typeName)!, constructor)!;
             window.TopMost = true;
-            window.Show();
+            if (typeName == "FoodWindow") Invoke(window.GetType(), window, "ShowPassive");
+            else window.Show();
             Pump(60);
             clicked.Reset();
             // Click the visible body, not a newly transparent ornament margin.
-            var hit = typeName == "BubbleWindow"
-                ? new Point(window.Left + window.Width / 2, window.Top + window.Height / 2)
-                : new Point(point.X + 5, point.Y + 5);
+            var hit = new Point(window.Left + window.Width / 2, window.Top + window.Height * 3 / 4);
             Native.SetCursorPos(hit.X, hit.Y);
             var before = Native.GetForegroundWindow();
             Native.MouseClick();

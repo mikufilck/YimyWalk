@@ -34,6 +34,7 @@ internal sealed class AppHost : ApplicationContext
     private readonly Dictionary<Guid, BubbleWindow> _bubbleWindows = new();
     private readonly VirtualFoodSystem _virtualFood;
     private readonly Dictionary<Guid, FoodWindow> _foodWindows = new();
+    private FoodKind _nextFoodKind;
     private readonly HashSet<string> _registeredDefinitionIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly bool _spawnDefaultPetOnStart;
     private SettingsDocument _settings = SettingsDocument.Defaults;
@@ -58,6 +59,7 @@ internal sealed class AppHost : ApplicationContext
         _surface = new DesktopWorldSurface(clock, _log);
         _session = new PetSession(_surface, new SystemRandomSource());
         _virtualFood = _session.VirtualFood;
+        _virtualFood.FoodConsumed += OnFoodConsumed;
         _session.InstanceAdded += OnInstanceAdded;
         _session.InstanceRemoved += OnInstanceRemoved;
         _session.InstanceFaulted += (_, error) => ReportRuntimeFailure("SIMULATION", error);
@@ -369,13 +371,10 @@ internal sealed class AppHost : ApplicationContext
     public bool RemovePet(Guid instanceId)
         => _session.Remove(instanceId);
 
-    public bool FeedPet(Guid instanceId)
+    private void OnFoodConsumed(PetInstance pet)
     {
-        var pet = FindPet(instanceId);
-        if (pet is null) return false;
-        var fed = pet.Feed();
-        if (fed) PublishDialogue(pet, "ate");
-        return fed;
+        try { PublishDialogue(pet, "ate"); }
+        catch (Exception error) when (error is not OutOfMemoryException) { ReportRuntimeFailure("FOOD_DIALOGUE", error); }
     }
 
     public bool SetPetBehaviorOverrides(Guid instanceId, PetBehaviorOverrides overrides)
@@ -415,14 +414,6 @@ internal sealed class AppHost : ApplicationContext
         _virtualFood.Clear();
         foreach (var foodWindow in _foodWindows.Values) foodWindow.Dispose();
         _foodWindows.Clear();
-    }
-
-    public int FeedAll()
-    {
-        var fed = _session.FeedAll();
-        foreach (var instance in _session.Instances.Where(instance => instance.State == PetState.Eat))
-            PublishDialogue(instance, "ate");
-        return fed;
     }
 
     public void SpawnVirtualFood()
@@ -514,15 +505,20 @@ internal sealed class AppHost : ApplicationContext
         }
         foreach (var target in _virtualFood.Targets)
         {
+            var ground = new Point((int)Math.Round(target.Position.X), (int)Math.Round(target.Position.Y));
             if (!_foodWindows.TryGetValue(target.Id, out var foodWindow))
             {
-                foodWindow = new FoodWindow(Point.Empty);
+                foodWindow = new FoodWindow(ground, _nextFoodKind);
+                _nextFoodKind = _nextFoodKind switch
+                {
+                    FoodKind.BoneBiscuit => FoodKind.StrawberryCake,
+                    FoodKind.StrawberryCake => FoodKind.PawCookie,
+                    _ => FoodKind.BoneBiscuit
+                };
                 _foodWindows[target.Id] = foodWindow;
-                foodWindow.Show();
+                foodWindow.ShowPassive();
             }
-            foodWindow.UpdateTarget(
-                new Point((int)Math.Round(target.Position.X - 10), (int)Math.Round(target.Position.Y - 10)),
-                target.VisibleScale);
+            foodWindow.UpdateTarget(ground, target.VisibleScale);
         }
         _dialogueClock += Math.Clamp(delta, 0, PetEngine.MaxDeltaSeconds);
         _dialogue.Advance(_dialogueClock);
@@ -715,6 +711,7 @@ internal sealed class AppHost : ApplicationContext
             _timer.Stop();
             _timer.Dispose();
             _batch.Dispose();
+            _virtualFood.FoodConsumed -= OnFoodConsumed;
             ClearDialogues();
             ClearVirtualFood();
             _petMenu?.Dispose();
