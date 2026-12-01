@@ -64,37 +64,42 @@ internal sealed class JournalTurn : Control
         _outgoing = _incoming = null;
     }
 
-    protected override void OnPaint(PaintEventArgs e) => DrawFrame(e.Graphics);
+    protected override void OnPaint(PaintEventArgs e)
+        => DrawFrame(e.Graphics, Math.Clamp(_clock.ElapsedMilliseconds / (float)Duration, 0, 1));
 
-    private void DrawFrame(Graphics g)
+    private void DrawFrame(Graphics g, float time)
     {
         if (_outgoing is null) return;
-        if (_incoming is null)
+        if (_incoming is null || time <= 0)
         {
             g.DrawImageUnscaled(_outgoing, 0, 0);
             return;
         }
+        if (time >= 1)
+        {
+            g.DrawImageUnscaled(_incoming, 0, 0);
+            return;
+        }
 
-        g.DrawImageUnscaled(_incoming, 0, 0);
-        var time = Math.Clamp(_clock.ElapsedMilliseconds / (float)Duration, 0, 1);
-        if (time >= 1) return;
-        var width = Math.Max(1, Width * MathF.Cos(time * MathF.PI / 2));
-        var curl = Math.Min(Height * .12f, MathF.Sin(time * MathF.PI) * 34 * DeviceDpi / 96f);
-        var edge = _forward ? width : Width - width;
+        // Both turns share the left hinge. Returning opens the earlier sheet
+        // over the current one, reversing the motion of turning that sheet away.
+        var basePage = _forward ? _incoming : _outgoing;
+        var turningPage = _forward ? _outgoing : _incoming;
+        var foldProgress = _forward ? time : 1 - time;
+        var edge = Math.Max(1, Width * MathF.Cos(foldProgress * MathF.PI / 2));
+        var lift = MathF.Sin(foldProgress * MathF.PI);
+        var curl = Math.Min(Height * .12f, lift * 34 * DeviceDpi / 96f);
+        g.DrawImageUnscaled(basePage, 0, 0);
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-        var shadowWidth = Math.Max(1, 28 * MathF.Sin(time * MathF.PI));
-        var shadow = new RectangleF(_forward ? edge : edge - shadowWidth, 0, shadowWidth, Height);
+        var shadow = new RectangleF(edge, 0, Math.Max(1, 28 * lift), Height);
         var dark = Color.FromArgb(68, 99, 54, 78);
-        using var shade = new LinearGradientBrush(shadow, _forward ? dark : Color.Transparent,
-            _forward ? Color.Transparent : dark, LinearGradientMode.Horizontal);
+        using var shade = new LinearGradientBrush(shadow, dark, Color.Transparent, LinearGradientMode.Horizontal);
         g.FillRectangle(shade, shadow);
         using var edges = new ImageAttributes();
         edges.SetWrapMode(WrapMode.TileFlipXY);
-        var corners = _forward
-            ? new[] { new PointF(0, 0), new PointF(edge, curl), new PointF(0, Height) }
-            : new[] { new PointF(edge, curl), new PointF(Width, 0), new PointF(edge, Height + curl) };
-        g.DrawImage(_outgoing, corners, new RectangleF(0, 0, _outgoing.Width, _outgoing.Height), GraphicsUnit.Pixel, edges);
-        using var fold = new Pen(Color.FromArgb(165, 255, 248, 235), Math.Max(1, 3 * MathF.Sin(time * MathF.PI)));
+        var corners = new[] { new PointF(0, 0), new PointF(edge, curl), new PointF(0, Height) };
+        g.DrawImage(turningPage, corners, new RectangleF(0, 0, turningPage.Width, turningPage.Height), GraphicsUnit.Pixel, edges);
+        using var fold = new Pen(Color.FromArgb(165, 255, 248, 235), Math.Max(1, 3 * lift));
         g.DrawLine(fold, edge, curl, edge, Height);
     }
 

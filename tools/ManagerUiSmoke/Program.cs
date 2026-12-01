@@ -68,16 +68,16 @@ internal static class Program
                 var output = outputFlag >= 0 ? Path.GetFullPath(args[outputFlag + 1])
                     : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../artifacts/ui-review"));
                 Directory.CreateDirectory(output);
-                void Capture(string name, Control? overlay = null)
+                void Capture(string name, Control? overlay = null, Bitmap? fold = null)
                 {
                     using var shot = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
                     if (overlay is not null)
                     {
-                        using var layer = new Bitmap(overlay.Width, overlay.Height);
-                        overlay.DrawToBitmap(layer, overlay.ClientRectangle);
+                        using var layer = fold is null ? new Bitmap(overlay.Width, overlay.Height) : null;
+                        if (layer is not null) overlay.DrawToBitmap(layer, overlay.ClientRectangle);
                         manager.DrawToBitmap(shot, manager.ClientRectangle);
                         using var graphics = Graphics.FromImage(shot);
-                        graphics.DrawImageUnscaled(layer, manager.PointToClient(overlay.PointToScreen(Point.Empty)));
+                        graphics.DrawImageUnscaled(fold ?? layer!, manager.PointToClient(overlay.PointToScreen(Point.Empty)));
                     }
                     else manager.DrawToBitmap(shot, manager.ClientRectangle);
                     shot.Save(Path.Combine(output, name + ".png"));
@@ -121,22 +121,25 @@ internal static class Program
                 if (SystemInformation.IsMenuAnimationEnabled)
                 {
                     var pageHost = (Control)Field(manager, "_pageHost");
+                    using var forward = new Bitmap(pageHost.Width, pageHost.Height);
+                    using var backward = new Bitmap(pageHost.Width, pageHost.Height);
                     foreach (var destination in new[] { "Interactions", "Characters" })
                     {
                         Descendants(manager).OfType<Button>().Single(button => button.Name == destination + "Bookmark").PerformClick();
                         Require(turn.Visible && pageHost.Right <= 0, "live controls stay outside the fold during capture");
                         using var frame = (Bitmap)Call(turn, "CopyCompletePage")!;
-                        if (destination == "Characters")
-                        {
-                            Pump(55);
-                            Capture("interactions-to-characters", turn);
-                        }
+                        var goingBack = destination == "Characters";
+                        var midpoint = goingBack ? backward : forward;
+                        using (var graphics = Graphics.FromImage(midpoint))
+                            Call(turn, "DrawFrame", graphics, .5f);
+                        Capture(goingBack ? "interactions-to-characters" : "characters-to-interactions", turn, midpoint);
                         Pump(260);
                         Require(!turn.Visible && pageHost.Left > 0, "live controls return after the fold");
                         using var livePage = new Bitmap(pageHost.Width, pageHost.Height);
                         pageHost.DrawToBitmap(livePage, pageHost.ClientRectangle);
                         AssertTurnFrameMatchesPage(frame, livePage, destination);
                     }
+                    AssertTurnFrameMatchesPage(forward, backward, "left hinge in both directions");
                 }
                 manager.Size = manager.MinimumSize;
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
