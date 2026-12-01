@@ -133,7 +133,7 @@ internal sealed class PetsPage : ManagerPage
         settings.Add("攀爬倾向 (%)", "", _climbDesire);
         settings.Add("窗口跳跃倾向 (%)", "", _windowJumpDesire);
         UiLayout.AddRow(content, settings);
-        var saveNote = UiTheme.CreateMutedLabel("单只桌宠的设置重启后恢复默认。");
+        var saveNote = UiTheme.CreateMutedLabel("重启时会恢复这只桌宠和它的设置。");
         UiLayout.AddRow(content, saveNote);
         content.SizeChanged += (_, _) => saveNote.MaximumSize = new Size(Math.Max(1, content.Width - 8), 0);
         _detailBody.Controls.Add(content);

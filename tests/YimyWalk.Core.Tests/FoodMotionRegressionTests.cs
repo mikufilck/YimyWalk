@@ -41,7 +41,7 @@ public sealed class FoodMotionRegressionTests
         var first = session.Instances.Single();
         var second = session.Create(first.Definition.Id, new Vector2(260, 720));
         var eaters = new List<Guid>();
-        session.VirtualFood.FoodConsumed += pet => eaters.Add(pet.InstanceId);
+        session.VirtualFood.FoodConsumed += (pet, _) => eaters.Add(pet.InstanceId);
         session.VirtualFood.Spawn(new Vector2(130, 720));
         for (var i = 0; i < 12; i++) session.Tick(0.1);
         Assert.Equal(new[] { first.InstanceId }, eaters);

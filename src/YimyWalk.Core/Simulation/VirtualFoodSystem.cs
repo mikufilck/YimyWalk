@@ -38,7 +38,7 @@ public sealed class VirtualFoodSystem
 
     public int MaxTargets { get; }
     public IReadOnlyList<VirtualFoodTarget> Targets => _targets;
-    public event Action<PetInstance>? FoodConsumed;
+    public event Action<PetInstance, VirtualFoodTarget>? FoodConsumed;
 
     public VirtualFoodTarget Spawn(Vector2 position)
     {
@@ -148,7 +148,7 @@ public sealed class VirtualFoodSystem
                 target.State = VirtualFoodState.Consumed;
                 target.ClaimantId = pet.InstanceId;
                 target.VisibleScale = 1f;
-                FoodConsumed?.Invoke(pet);
+                FoodConsumed?.Invoke(pet, target);
             }
         }
     }

@@ -61,6 +61,11 @@ internal sealed class PetWindow : Form
     }
 
     public PetInstance Instance { get; }
+    internal int? PresentedFrameIndex => _lastPresented?.FrameIndex;
+    internal Point? FoodMouth => _lastPresented is { } frame
+        ? new Point(_lastPresentedLocation.X + frame.Bitmap.Width / 2,
+            _lastPresentedLocation.Y + (int)Math.Round(frame.Bitmap.Height * .56f))
+        : null;
 
     public void SetGlobalScale(float scale)
     {
@@ -92,11 +97,16 @@ internal sealed class PetWindow : Form
         _visibleRequested = visible;
         if (!IsHandleCreated)
         {
-            if (visible) Show();
-            else Hide();
+            if (visible)
+            {
+                RefreshFrame();
+                Show();
+                RefreshFrame();
+            }
             return;
         }
 
+        if (visible) RefreshFrame();
         NativeMethods.ShowWindow(Handle, visible ? NativeMethods.SW_SHOWNOACTIVATE : NativeMethods.SW_HIDE);
     }
 
@@ -121,10 +131,23 @@ internal sealed class PetWindow : Form
             if (float.IsFinite(nextDpiScale) && nextDpiScale > 0)
                 _dpiScale = nextDpiScale;
         }
-        var frame = Instance.Definition.SelectFrame(Instance.GetFrameKind(), Instance.AnimationTime);
+        var definition = Instance.Definition;
+        var eating = Instance.State == PetState.Eat;
+        var frame = eating && definition.Id is "咿米_Yimy" or "咿米_Line"
+            ? definition.Frames[Instance.StateTime switch
+            {
+                < .16f => 0,
+                < .28f => 1,
+                < .41f => 0,
+                < .55f => 1,
+                _ => 2
+            }]
+            : definition.SelectFrame(Instance.GetFrameKind(), Instance.AnimationTime);
         var scale = EffectiveScale;
         var x = (int)Math.Round(Instance.FootPosition.X - Instance.Definition.Anchor.X * scale);
         var y = (int)Math.Round(Instance.FootPosition.Y - Instance.Definition.Anchor.Y * scale);
+        if (eating && Instance.StateTime < .48f)
+            y += (int)Math.Round((1 - Math.Cos(Instance.StateTime * 2 * Math.PI / .24)) * _dpiScale * 1.25);
         var location = new Point(x, y);
         if (_surface is not null && ReferenceEquals(_surface, _lastPresented)
             && _surface.FrameIndex == frame.Index && _renderedMirrored == frame.Mirrored

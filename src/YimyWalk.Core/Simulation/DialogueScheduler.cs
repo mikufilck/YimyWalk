@@ -64,9 +64,25 @@ public sealed class DialogueScheduler
         var choices = previous is null ? lines : lines.Where(line => line != previous.Text).ToArray();
         if (choices.Count == 0) choices = lines;
         var text = choices[random.Next(0, choices.Count)];
-        _active.RemoveAll(bubble => bubble.PetId == pet.InstanceId);
+        return ReplaceSpeech(pet.InstanceId, text, nowSeconds);
+    }
+
+    public DialoguePublishResult TryPublishReaction(PetInstance pet, string group, double nowSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(pet);
+        if (!double.IsFinite(nowSeconds) || nowSeconds < 0 || _maxVisible == 0)
+            return DialoguePublishResult.Rejected;
+        var lines = pet.Definition.Dialogue.GetDefined(group);
+        if (lines.Count == 0) return DialoguePublishResult.Rejected;
+        Advance(nowSeconds);
+        return ReplaceSpeech(pet.InstanceId, lines[0], nowSeconds);
+    }
+
+    private DialoguePublishResult ReplaceSpeech(Guid petId, string text, double nowSeconds)
+    {
+        _active.RemoveAll(bubble => bubble.PetId == petId);
         if (_active.Count >= _maxVisible) _active.RemoveAt(0);
-        return Publish(pet.InstanceId, text, nowSeconds);
+        return Publish(petId, text, nowSeconds);
     }
 
     private DialoguePublishResult Publish(Guid petId, string text, double nowSeconds)

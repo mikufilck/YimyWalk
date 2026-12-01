@@ -71,7 +71,7 @@ public sealed class PetInstance
     internal float TopDropDelay { get; set; }
 
     /// <summary>
-    /// Runtime-only display multiplier. Null means this instance follows the
+    /// Per-instance display multiplier. Null means this instance follows the
     /// application-wide display scale; it is deliberately not part of settings
     /// persistence or the immutable character definition.
     /// </summary>

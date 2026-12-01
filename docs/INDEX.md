@@ -3,7 +3,7 @@
 > **用途**：把「要改什么 → 去哪个文件 → 读哪份文档」压缩成一页，减少每次都全仓库搜索的成本。
 > **读法**：先读 [`AGENTS.md`](../AGENTS.md)（约束与命令），再用本页定位；具体行为以源码为准。
 > **维护约定**：新增/删除/改名 顶层目录、项目、枢纽文件、`scripts/*.ps1`、`tools/*` 时**必须同步本页**。
-> **最后核对**：2026-12-01，维护分支 `codex/bootstrap`、版本 0.3.2；当前行为与四档验证见 [`MAINTENANCE.md`](MAINTENANCE.md)，本页只维护导航。
+> **最后核对**：2026-12-02，维护分支 `codex/bootstrap`、版本 1.0.0；当前行为与四档验证见 [`MAINTENANCE.md`](MAINTENANCE.md)，本页只维护导航。
 > **快速接手**：[当前维护记忆](MAINTENANCE.md) → [最新交接](STATUS.md) → [本轮问题处置](reviews/2026-11-01-remediation.md)。首次接手还需读取 [原始需求](PROJECT_SPEC.md)。
 
 按任务读取：[Core §3](#3-yimywalkcore-模块地图) · [App §4](#4-yimywalkapp-模块地图) · [测试 §5](#5-测试地图testsyimywalkcoretests) · [工具/脚本 §6](#6-工具与脚本入口) · [文档 §7](#7-文档地图) · [命令 §9](#9-常用命令) · [改动落点 §11](#11-改动落点-checklist)。不必每次加载全部模块表。
@@ -38,7 +38,7 @@ YimyWalk 是一个**离线运行的 Windows x64 桌面 2D 宠物引擎**。核�
 | `examples/character-template/` | 作者模板（含 `character.json` + `dialogue.txt`） | 改角色格式文档的配套示例 |
 | `docs/` | 规格、架构、状态交接、测试入口、角色格式、上游审计、索引 | 见 [§7](#7-文档地图) |
 | `licenses/` + `THIRD_PARTY_NOTICES.md` | 第三方许可与署名 | 增删依赖时必须同步 |
-| `Directory.Build.props` | 统一版本号真源（默认 `0.3.2`，脚本从此读取，可显式 `-Version` 覆盖） | 改默认版本 |
+| `Directory.Build.props` | 统一版本号真源（默认 `1.0.0`，脚本从此读取，可显式 `-Version` 覆盖） | 改默认版本 |
 | `global.json` | 锁定 SDK `8.0.425`（`rollForward: latestPatch`） | 升级 SDK 时 |
 | `YimyWalk.sln` | 只含 Core / Core.Tests / App / App.Tests / CharacterValidator **5 个项目** | 新项目入解决方案 |
 | `.github/workflows/dotnet.yml` | CI：`codex/bootstrap` 的 push/PR 上 Ubuntu + Windows 矩阵；Ubuntu Core，Windows Core/App + smoke 编译 | 改 CI 范围（注意：CI **不跑** Windows 桌面 smoke） |
@@ -113,6 +113,7 @@ graph TD
 | `Host/AppHost.cs` | **应用总线枢纽**：持有 surface / 窗口注册表 / catalog / session / settings / tray / manager / dialogue / 虚拟食物；16 ms 计时循环、批量创建、前台轮询、统一 `Dispose` |
 | `Host/DesktopWorldSurface.cs` | `IWorldSurface` 实现：显示器快照（1 s 刷新，1280×720 回退）+ 转发窗口顶面查询 |
 | `Host/WindowsDisplayAdapter.cs` | `Screen.AllScreens` + `GetDpiForMonitor` → `DisplaySnapshot` |
+| `Host/ForegroundFullscreen.cs` | 读取前台窗口可见边界，对照所在显示器并排除有标题栏的窗口和桌面外壳 |
 | `Host/WindowSurfaceResolver.cs` | 250 ms 单调时间驱动的 `EnumWindows` 快照；过滤 desktop shell / 宿主自身 / 过小窗口；遮挡判定；**从不移动或关闭用户窗口** |
 | `Host/PetWindowRegistry.cs` | `Guid → PetWindow` 映射；Add 时 Show + 首帧刷新，Remove 时 Dispose |
 | `Host/BatchCreationQueue.cs` | 1 ms 计时器，每 tick `Drain(8)`，维护 Pending/Active 计数 |
@@ -120,13 +121,13 @@ graph TD
 | `Host/SystemRandomSource.cs` | `Random.Shared` → `IRandomSource` |
 | `Rendering/FrameSurfaceCache.cs` | 按 (定义, 帧, 镜像, 缩放) 缓存位图 + Alpha 掩码；每个 `RenderedSurface` 持定义租约，调用方必须持 `SurfaceLease`；缓存 64 MiB，按真实尺寸建键并淘汰未用项，在用引用保持有效 |
 | `Rendering/LayeredWindowRenderer.cs` | 分步检查句柄与 `UpdateLayeredWindow`；失败仍释放已获得资源，错误由宿主诊断处理 |
-| `Rendering/BubbleRenderer.cs` | 咿米皮肤九宫格、独立文字、按 DPI / 工作区限宽换行与定位；`BubbleArtwork` 由窗口负责释放 |
-| `Settings/SettingsStore.cs` | `%LocalAppData%\YimyWalk\settings.json`（+`.bak`/`.tmp`）、`File.Replace` 原子替换、主文件损坏回退备份 |
+| `Rendering/BubbleRenderer.cs` | 程序绘制的咿米气泡、独立文字、按 DPI / 工作区限宽换行与定位；`BubbleArtwork` 由窗口负责释放 |
+| `Settings/SettingsStore.cs` | `%LocalAppData%\YimyWalk\settings.json`（+`.bak`/`.tmp`）、`File.Replace` 原子替换、主文件损坏回退备份。Core `PetRosterEntry` 记录阵容和单只覆盖 |
 | `Settings/SettingsSaveCoordinator.cs` | 300 ms 合并写入；暴露 Applied/Saving/Saved/Failed + Error + Retry |
 | `Startup/StartupFailure.cs` | MessageBox + `startup-error.log`；退出码 2（已知诊断）/ 1（未知异常） |
 | `Windows/PetWindow.cs` | 每实例一个分层无激活窗口：选帧/呈现、跟踪所在屏 DPI、**Alpha 命中测试**、拖拽与抛掷测速 |
 | `Windows/BubbleWindow.cs` | 咿米逐像素 Alpha 气泡窗口：整窗穿透 / 不激活，跟随宠物与 DPI，钳制到所在屏工作区 |
-| `Windows/FoodWindow.cs` / `Rendering/FoodRenderer.cs` | 非激活、整窗点击穿透的图案食物，沿工作区底部锚点缩放 |
+| `Windows/FoodWindow.cs` / `Rendering/FoodRenderer.cs` | 非激活、整窗点击穿透的图案食物，从工作区底部抬到进食桌宠的嘴边，收缩成碎屑 |
 | `Windows/NativeMethods.cs` | **唯一 Win32 P/Invoke 集中地** |
 | `UI/ManagerForm.cs` | 管理器外壳：书签与键盘翻页、自定义标题栏、页面缓存、可见时 200 ms 刷新；普通关闭隐藏回托盘 |
 | `UI/ManagerPage.cs` | 页面基类、标题、可选说明与页签对应贴纸 |
@@ -149,8 +150,8 @@ graph TD
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |
 | `UI/Pages/CharactersPage.cs` | 角色：列表、详情、idle 预览；页头刷新保留预览选择，预览下设为默认 |
 | `UI/Pages/InteractionsPage.cs` | 互动：全局默认（走动/气泡/饥饿/外部反馈/活跃度）+ 气泡总闸（优先级为运行级，设置实际会持久化） |
-| `UI/Pages/SettingsPage.cs` | 设置：全局缩放、首选显示器、窗口顶部落脚、保存状态与重试 |
-| `Resources/` | `yimywalk.ico`、`icon_yimy.png`、`logo.png`；`Dialogue/yimy-bubble.png` 为嵌入的咿米气泡原画 |
+| `UI/Pages/SettingsPage.cs` | 设置：全局缩放、首选显示器、窗口顶部落脚、全屏收起桌宠、保存状态与重试 |
+| `Resources/` | `yimywalk.ico`、`icon_yimy.png`、`logo.png` |
 
 ---
 

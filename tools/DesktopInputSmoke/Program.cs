@@ -22,6 +22,25 @@ if (args.Length == 3 && args[0] == "--passive-probe")
     Application.Run(passiveProbe);
     return;
 }
+if (args.Length == 2 && args[0] == "--fullscreen-probe")
+{
+    var ready = args[1];
+    using var window = new Form { Text = "YimyWalk fullscreen test", WindowState = FormWindowState.Maximized };
+    using var mode = new System.Windows.Forms.Timer { Interval = 50 };
+    mode.Tick += (_, _) =>
+    {
+        if (File.Exists(ready + ".stop")) { window.Close(); return; }
+        var fullscreen = File.Exists(ready + ".fullscreen");
+        if (fullscreen == (window.FormBorderStyle == FormBorderStyle.None)) return;
+        window.WindowState = FormWindowState.Normal;
+        window.FormBorderStyle = fullscreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
+        if (fullscreen) window.Bounds = Screen.FromControl(window).Bounds;
+        else window.WindowState = FormWindowState.Maximized;
+    };
+    window.Shown += (_, _) => { File.WriteAllText(ready, window.Handle.ToInt64().ToString()); mode.Start(); };
+    Application.Run(window);
+    return;
+}
 var savedCursor = Cursor.Position;
 using var probe = new ProbeForm();
 probe.TopMost = true;
@@ -321,7 +340,7 @@ try
     Pump(100);
     Console.WriteLine("MANAGER REFRESH_BUTTON=PASS");
     Invoke(manager.GetType(), manager, "SelectPage", Enum.Parse(pageType, "Settings"));
-    var landingToggle = Descendants(manager).SingleOrDefault(control => control.Visible && control.GetType().Name == "Switch");
+    var landingToggle = Descendants(manager).SingleOrDefault(control => control.Visible && control.AccessibleName == "窗口顶部落脚");
     Require(landingToggle is not null, "manager exposes window landing toggle");
     SetProperty(landingToggle!, "Checked", true);
     Pump(50);
@@ -330,6 +349,10 @@ try
     Pump(50);
     Require(!(bool)Property(host, "WindowLandingEnabled"), "landing toggle disables window landing");
     Console.WriteLine("MANAGER LANDING_TOGGLE=PASS");
+    var fullscreenToggle = Descendants(manager).Single(control => control.Visible && control.AccessibleName == "全屏时自动收起桌宠");
+    Require(!(bool)Property(host, "HideInFullscreen"), "fullscreen hiding is opt-in");
+    ClickSceneControl(fullscreenToggle);
+    Require((bool)Property(host, "HideInFullscreen"), "settings switch enables fullscreen hiding");
     Invoke(manager.GetType(), manager, "SelectPage", Enum.Parse(pageType, "Interactions"));
     var interactionSwitches = Descendants(manager).Where(control => control.Visible && control.GetType().Name == "Switch").ToArray();
     Require(interactionSwitches.Length >= 5, "manager exposes all interaction switches");
@@ -442,6 +465,40 @@ try
     Invoke(hostType, host, "ClearPets");
     manager.Hide();
     probe.Activate();
+    var eater = createFoodPet.Invoke(session, new object[] { "咿米_Yimy", new System.Numerics.Vector2(centerX - 90, groundY) })!;
+    WaitUntil(() => State(eater) == "Idle", 3000, "Yimy lands before the bite test");
+    Invoke(hostType, host, "SpawnVirtualFood");
+    var eaterWindow = (Form)First(Property(windowsRegistry, "Windows"));
+    WaitUntil(() => State(eater) == "Eat", 4000, "Yimy starts eating the serving");
+    var biteBubbles = ((System.Collections.IEnumerable)Property(PrivateField(host, "_dialogue"), "Active")).Cast<object>();
+    Require(biteBubbles.Any(bubble => (Guid)Property(bubble, "PetId") == (Guid)Property(eater, "InstanceId")
+        && (string)Property(bubble, "Text") == "汪！（摇尾巴）"), "eating a bone biscuit publishes Yimy's exact line even during speech cooldown");
+    Console.WriteLine("YIMY BONE_BISCUIT_LINE=PASS");
+    var frames = new HashSet<int>();
+    var foodReachesMouth = false;
+    var biteGround = (int)groundY;
+    var biteDeadline = Environment.TickCount64 + 1600;
+    while (State(eater) == "Eat" && Environment.TickCount64 < biteDeadline)
+    {
+        frames.Add((int)Property(eaterWindow, "PresentedFrameIndex"));
+        var eatingFood = ((System.Collections.IDictionary)PrivateField(host, "_foodWindows")).Values.Cast<Form>().SingleOrDefault();
+        if (eatingFood is not null && Property(eaterWindow, "FoodMouth") is Point mouth
+            && Native.BoundsFor(eatingFood.Handle) is { } bite && bite.Bottom < biteGround - 20
+            && Math.Abs(bite.Top + bite.Height / 2 - mouth.Y) <= 10)
+            foodReachesMouth = true;
+        Pump(12);
+    }
+    Require(frames.SetEquals(new[] { 0, 1, 2 }) && foodReachesMouth, "bite reaches the mouth and uses the original three Yimy frames");
+    Console.WriteLine("YIMY BITE_ORIGINAL_FRAMES_AND_FOOD_ARC=PASS");
+    Invoke(hostType, host, "ClearPets");
+    var cakeEater = createFoodPet.Invoke(session, new object[] { "咿米_Yimy", new System.Numerics.Vector2(centerX, groundY) })!;
+    WaitUntil(() => State(cakeEater) == "Idle", 3000, "Yimy lands before the cake test");
+    Invoke(hostType, host, "SpawnVirtualFood");
+    var cake = ((System.Collections.IDictionary)PrivateField(host, "_foodWindows")).Values.Cast<Form>().Single();
+    Require(Property(cake, "Kind").ToString() == "StrawberryCake", "the next serving really is strawberry cake");
+    WaitUntil(() => State(cakeEater) == "Eat", 3000, "Yimy eats the cake");
+    Require(!biteBubbles.Any(bubble => (string)Property(bubble, "Text") == "汪！（摇尾巴）"), "cake does not trigger the bone biscuit line");
+    Invoke(hostType, host, "ClearPets");
     SetProperty(host, "DefaultDialogueEnabled", false);
     SetProperty(host, "DialogueEnabled", true);
     var workArea = Screen.PrimaryScreen!.WorkingArea;
@@ -596,6 +653,16 @@ try
     Console.WriteLine($"TRAY CLEAR DIAG ACTIVE={Property(session, "ActiveCount")} PENDING={Property(Property(host, "Batch"), "PendingCount")} WINDOWS={Property(windowsRegistry, "Count")}");
     Require((int)Property(session, "ActiveCount") == 0, "tray menu clears pets");
     Console.WriteLine("TRAY MENU_OPEN_HIDE_SHOW_CLEAR=PASS");
+
+    createFoodPet.Invoke(session, new object[] { "咿米_Yimy", new System.Numerics.Vector2(centerX - 180, groundY) });
+    WaitUntil(() => (int)Property(host, "DialogueBubbleCount") > 0, 1500, "a bubble is visible before hiding");
+    Invoke(hostType, host, "PausePets");
+    Invoke(hostType, host, "SpawnVirtualFood");
+    Pump(50);
+    VerifyFullscreen(host, hostSettingsRoot);
+    Invoke(hostType, host, "ClearPets");
+    Invoke(hostType, host, "ResumePets");
+    SetProperty(host, "HideInFullscreen", false);
 
     var characterRoot = (string)Property(host, "CharacterRoot");
     var catDirectory = Path.Combine(characterRoot, "cat");
@@ -778,6 +845,65 @@ static void VerifyPassiveWindowsAcrossProcesses(Assembly app, string sandbox)
             Require(Native.GetForegroundWindow() == before, typeName + " preserves underlying focus");
             Console.WriteLine("PASSIVE_WINDOW " + typeName + " CROSS_PROCESS_CLICK_FOCUS=PASS");
         }
+    }
+    finally
+    {
+        File.WriteAllText(ready + ".stop", "stop");
+        if (!child.WaitForExit(3000)) { child.Kill(); child.WaitForExit(); }
+    }
+}
+
+static void VerifyFullscreen(object host, string sandbox)
+{
+    var ready = Path.Combine(sandbox, "fullscreen-probe.ready");
+    var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+    if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        start.ArgumentList.Add(typeof(Program).Assembly.Location);
+    start.ArgumentList.Add("--fullscreen-probe");
+    start.ArgumentList.Add(ready);
+    using var child = Process.Start(start)!;
+    var hostType = host.GetType();
+    var registry = Property(host, "Windows");
+    var foodWindows = (System.Collections.IDictionary)PrivateField(host, "_foodWindows");
+    var firstPet = (Form)First(Property(registry, "Windows"));
+    var food = foodWindows.Values.Cast<Form>().Single();
+    OpenPetMenu(firstPet, host);
+    try
+    {
+        long hwnd = 0;
+        WaitUntil(() => File.Exists(ready) && long.TryParse(File.ReadAllText(ready), out hwnd), 5000, "maximized foreground probe starts");
+        var window = new IntPtr(hwnd);
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        Native.SetCursorPos(area.Left + 24, area.Top + 80);
+        Native.MouseClick();
+        WaitUntil(() => Native.GetForegroundWindow() == window, 3000, "foreign maximized probe receives real desktop input");
+        Pump(325);
+        Require(Native.IsWindowVisible(firstPet.Handle) && Native.IsWindowVisible(food.Handle), "ordinary maximized window keeps the scene visible");
+        File.WriteAllText(ready + ".fullscreen", "fullscreen");
+        WaitUntil(() => !(bool)Property(host, "SceneVisible"), 2500, "full-monitor foreground window hides the scene");
+        Require(Native.GetForegroundWindow() == window && !Native.IsWindowVisible(firstPet.Handle)
+            && !Native.IsWindowVisible(food.Handle) && (int)Property(host, "DialogueBubbleCount") == 0
+            && !((ToolStripDropDown)PrivateField(host, "_petMenu")).Visible, "fullscreen hides pet, food, bubble and menu without changing focus");
+        Invoke(hostType, host, "CreateMany", "slime", 1);
+        Invoke(hostType, host, "SpawnVirtualFood");
+        Pump(100);
+        var pets = ((System.Collections.IEnumerable)Property(registry, "Windows")).Cast<Form>().ToArray();
+        Require(pets.Length == 2 && pets.All(pet => !pet.IsHandleCreated || !Native.IsWindowVisible(pet.Handle))
+            && foodWindows.Count == 2 && foodWindows.Values.Cast<Form>().All(item => !item.IsHandleCreated || !Native.IsWindowVisible(item.Handle)),
+            "new pets and food inherit the hidden scene");
+        File.Delete(ready + ".fullscreen");
+        WaitUntil(() => (bool)Property(host, "SceneVisible"), 2500, "leaving fullscreen restores visibility");
+        Require(pets.All(pet => Native.IsWindowVisible(pet.Handle)) && Native.IsWindowVisible(food.Handle)
+            && Native.GetForegroundWindow() == window, "leaving fullscreen restores the whole scene without taking focus");
+        Invoke(hostType, host, "SetPetsVisible", false);
+        File.WriteAllText(ready + ".fullscreen", "fullscreen");
+        Pump(450);
+        File.Delete(ready + ".fullscreen");
+        Pump(450);
+        Require(!Native.IsWindowVisible(firstPet.Handle) && !Native.IsWindowVisible(food.Handle), "manual hiding survives fullscreen exit");
+        Invoke(hostType, host, "SetPetsVisible", true);
+        Require(Native.IsWindowVisible(firstPet.Handle) && Native.IsWindowVisible(food.Handle), "manual show restores the scene");
+        Console.WriteLine("SETTINGS FULLSCREEN_HIDE_RESTORE_AND_MANUAL_PRIORITY=PASS");
     }
     finally
     {
@@ -1027,6 +1153,7 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int capacity);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -1036,6 +1163,8 @@ static class Native
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     public static IntPtr WindowFromPoint(Point point) => WindowFromPoint(new POINT { X = point.X, Y = point.Y });
+    public static Rectangle? BoundsFor(IntPtr hwnd) => GetWindowRect(hwnd, out var rect)
+        ? Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom) : null;
     public static IntPtr SendHitTest(IntPtr hwnd, Point point)
     {
         var lParam = (IntPtr)((point.Y << 16) | (point.X & 0xffff));

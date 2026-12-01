@@ -12,15 +12,18 @@ internal static class FoodRenderer
     private static readonly Color Rose = Color.FromArgb(246, 174, 199);
     private static readonly Color Cream = Color.FromArgb(255, 246, 235);
 
-    internal static Bitmap Render(FoodKind kind, int size)
+    internal static Bitmap Render(FoodKind kind, int size, bool drawShadow = true)
     {
         var bitmap = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bitmap);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(size / (float)LogicalSize, size / (float)LogicalSize);
         using var outline = new Pen(Ink, 1.75f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var shadow = new SolidBrush(Color.FromArgb(46, Ink));
-        g.FillEllipse(shadow, 5, 33, 30, 5);
+        if (drawShadow)
+        {
+            using var shadow = new SolidBrush(Color.FromArgb(46, Ink));
+            g.FillEllipse(shadow, 5, 33, 30, 5);
+        }
         switch (kind)
         {
             case FoodKind.BoneBiscuit:
@@ -32,6 +35,37 @@ internal static class FoodRenderer
             case FoodKind.PawCookie:
                 DrawPaw(g, outline);
                 break;
+        }
+        return bitmap;
+    }
+
+    internal static float BiteFlight(float progress) => Math.Clamp((progress - .13f) / .49f, 0, 1);
+
+    internal static Bitmap RenderBite(Bitmap food, float progress)
+    {
+        var bitmap = new Bitmap(food.Width, food.Height, PixelFormat.Format32bppPArgb);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.ScaleTransform(bitmap.Width / (float)LogicalSize, bitmap.Height / (float)LogicalSize);
+        if (progress < .62f)
+        {
+            var flight = BiteFlight(progress);
+            var size = LogicalSize * (1 - flight * flight * .92f);
+            var sway = (1 - flight) * MathF.Sin(progress * 8 * MathF.PI);
+            graphics.TranslateTransform(20 + 2 * sway, 20);
+            graphics.RotateTransform(sway * 12);
+            graphics.DrawImage(food, -size / 2, -size * .56f, size, size);
+        }
+        else
+        {
+            var crumbs = Math.Clamp((progress - .62f) / .38f, 0, 1);
+            using var butter = new SolidBrush(Color.FromArgb((int)((1 - crumbs) * 255), 247, 199, 148));
+            using var pink = new SolidBrush(Color.FromArgb((int)((1 - crumbs) * 255), Rose));
+            var fall = 8 * crumbs * crumbs;
+            graphics.FillEllipse(butter, 17 - 10 * crumbs, 18 - 6 * crumbs + fall, 3.2f, 2.8f);
+            graphics.FillEllipse(pink, 22 + 10 * crumbs, 16 - 9 * crumbs + fall, 3, 2.6f);
+            graphics.FillEllipse(butter, 21 + 5 * crumbs, 22 - 2 * crumbs + fall, 2.5f, 2.3f);
         }
         return bitmap;
     }

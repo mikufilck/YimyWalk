@@ -12,15 +12,14 @@ internal sealed class PetWindowRegistry : IDisposable
 
     public bool TryGet(Guid instanceId, out PetWindow? window) => _windows.TryGetValue(instanceId, out window);
 
-    public void Add(PetWindow window)
+    public void Add(PetWindow window, bool visible = true)
     {
         if (_windows.TryGetValue(window.Instance.InstanceId, out var previous))
             previous.Dispose();
         _windows[window.Instance.InstanceId] = window;
         try
         {
-            window.Show();
-            window.RefreshFrame();
+            window.SetVisibleWithoutActivation(visible);
         }
         catch { _windows.Remove(window.Instance.InstanceId); window.Dispose(); throw; }
     }

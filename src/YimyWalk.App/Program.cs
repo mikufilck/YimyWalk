@@ -9,6 +9,8 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
+        using var instance = new Mutex(initiallyOwned: true, @"Local\YimyWalk.DesktopHost", out var ownsInstance);
+        if (!ownsInstance) return 0;
         try
         {
             InitializeDesktop();
@@ -27,5 +29,6 @@ internal static class Program
             StartupFailureReporter.ReportUnexpected(exception);
             return 1;
         }
+        finally { instance.ReleaseMutex(); }
     }
 }

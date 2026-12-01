@@ -9,6 +9,7 @@ internal sealed class SettingsPage : ManagerPage
     private readonly AntdUI.InputNumber _scale = UiTheme.CreateInputNumber(0.1m, 8m, 0.1m, 1, 120);
     private readonly AntdUI.Select _display = UiTheme.CreateSelect(218);
     private readonly AntdUI.Switch _landing = UiTheme.CreateSwitch();
+    private readonly AntdUI.Switch _fullscreen = UiTheme.CreateSwitch();
     private readonly Label _status = UiTheme.CreateMutedLabel();
     private readonly Label _diagnostic = UiTheme.CreateMutedLabel();
     private readonly AntdUI.Button _retry = UiTheme.CreateButton("重试保存");
@@ -22,6 +23,7 @@ internal sealed class SettingsPage : ManagerPage
         display.Add("桌宠缩放", "范围 0.1–8.0，修改后立即生效。", _scale);
         display.Add("默认显示器", "用于放置新创建的桌宠。", _display);
         display.Add("窗口顶部落脚", "允许桌宠停在可见窗口的上边缘。", _landing);
+        display.Add("全屏时自动收起桌宠", "退出全屏后恢复显示。", _fullscreen);
         var note = UiLayout.Stack();
         AddRow(note, display);
         _status.Margin = new Padding(0, 20, 0, 6);
@@ -48,6 +50,7 @@ internal sealed class SettingsPage : ManagerPage
             if (!_syncing && _display.SelectedValue is DisplayChoice choice) Host.SetPreferredDisplay(choice.Id);
         };
         _landing.CheckedChanged += (_, _) => { if (!_syncing) Host.WindowLandingEnabled = _landing.Checked; };
+        _fullscreen.CheckedChanged += (_, _) => { if (!_syncing) Host.HideInFullscreen = _fullscreen.Checked; };
     }
 
     private sealed class SettingsSketch : Panel
@@ -99,6 +102,7 @@ internal sealed class SettingsPage : ManagerPage
         try
         {
             _scale.Value = (decimal)Host.GlobalScale; _landing.Checked = Host.WindowLandingEnabled;
+            _fullscreen.Checked = Host.HideInFullscreen;
             RefreshDisplaysIfNeeded();
             RefreshStatus($"设置：{UiText.SaveStateLabel(Host.SettingsSaveState)}");
             var load = Host.SettingsLoad.Diagnostic;

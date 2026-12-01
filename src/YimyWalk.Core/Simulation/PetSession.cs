@@ -1,6 +1,7 @@
 using System.Numerics;
 using YimyWalk.Core.Characters;
 using YimyWalk.Core.Resources;
+using YimyWalk.Core.Settings;
 
 namespace YimyWalk.Core.Simulation;
 
@@ -72,6 +73,13 @@ public sealed class PetSession : IDisposable
         if (!_definitions.TryGetValue(id, out var lease))
             throw new KeyNotFoundException($"Character '{id}' is not registered.");
         return Create(lease, footPosition ?? DefaultSpawnPosition());
+    }
+
+    public PetInstance Restore(PetRosterEntry entry, int spawnOffset)
+    {
+        if (!_definitions.TryGetValue(entry.RoleId, out var lease))
+            throw new KeyNotFoundException($"Character '{entry.RoleId}' is not registered.");
+        return Create(lease, DefaultSpawnPosition(spawnOffset), entry);
     }
 
     public IReadOnlyList<PetInstance> CreateMany(CharacterDefinition definition, int count)
@@ -154,11 +162,16 @@ public sealed class PetSession : IDisposable
         return lease;
     }
 
-    private PetInstance Create(DefinitionLease lease, Vector2 position)
+    private PetInstance Create(DefinitionLease lease, Vector2 position, PetRosterEntry? entry = null)
     {
         if (HardLimit is not null && ActiveCount >= HardLimit.Value)
             throw new InvalidOperationException("Configured pet session limit reached.");
         var pet = new PetInstance(lease.Definition, position);
+        if (entry is not null)
+        {
+            pet.ScaleOverride = entry.ScaleOverride;
+            pet.BehaviorOverrides = entry.BehaviorOverrides ?? PetBehaviorOverrides.Inherit;
+        }
         var handle = lease.AcquireInstance();
         _instances.Add(pet.InstanceId, (pet, handle));
         _snapshot = null;

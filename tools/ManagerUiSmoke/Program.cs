@@ -669,7 +669,7 @@ internal static class Program
     static void RunBubbleSkinRegression()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../"));
-        var output = Path.Combine(root, "artifacts", "yimy-bubble-20261101");
+        var output = Path.Combine(root, "artifacts", "1.0-features-20261202", "bubble");
         Directory.CreateDirectory(output);
         using var sheet = new Bitmap(1000, 650);
         using var graphics = Graphics.FromImage(sheet);
@@ -678,8 +678,8 @@ internal static class Program
         using var caption = new Font("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(Color.FromArgb(104, 77, 94));
         graphics.DrawString("咿米 · 语言气泡", heading, ink, 36, 24);
-        graphics.DrawString("运行时皮肤与实时文字 · 粉白 / 犬耳 / 蝴蝶结 / 铃铛", caption, ink, 36, 58);
-        var texts = new[] { "我去", "今天也陪着你，汪！", "想吃薯条……\n也想和你一起听歌。" };
+        graphics.DrawString("桌面实用字样 · 144 DPI", caption, ink, 36, 58);
+        var texts = new[] { "汪呜", "汪！（摇尾巴）", "遇见你是非常幸运的事情！\n我们一起听一首歌吧。" };
         using var sprite = new Bitmap(Path.Combine(root, "Characters", "咿米_Yimy", "sprite.png"));
         for (var i = 0; i < texts.Length; i++)
         {
@@ -689,7 +689,6 @@ internal static class Program
             graphics.DrawImage(sprite, new Rectangle(40, y, 144, 144), new Rectangle(0, 0, 418, 418), GraphicsUnit.Pixel);
             graphics.DrawImageUnscaled(artwork.Pixels, 215, y + 4);
         }
-        graphics.DrawString("预览台词仅用于展示样式；角色图片与正式台词未更改。", caption, ink, 36, 612);
         sheet.Save(Path.Combine(output, "bubble-preview.png"));
         foreach (var dpi in new[] { 96, 120, 144, 192 })
         {
@@ -724,7 +723,7 @@ internal static class Program
                 captureGraphics.CopyFromScreen(captureBounds.Location, Point.Empty, capture.Size);
             var relative = new Point(window.Left - captureBounds.Left, window.Top - captureBounds.Top);
             var outside = capture.GetPixel(relative.X, relative.Y);
-            var body = capture.GetPixel(relative.X + window.Width / 2, relative.Y + window.Height * 3 / 4);
+            var body = capture.GetPixel(relative.X + window.Width / 2, relative.Y + window.Height / 4 + 1);
             Require(outside.ToArgb() == backdrop.BackColor.ToArgb(), "real layered corner reveals underlying test window");
             Require(body.R > 240 && body.G > 230, "real layered body displays the white Yimy skin");
             Require(YimyWalk.App.Windows.NativeMethods.GetForegroundWindow() == foregroundBefore,

@@ -1,5 +1,6 @@
 using System.Text;
 using YimyWalk.Core.Settings;
+using YimyWalk.Core.Simulation;
 
 namespace YimyWalk.Core.Tests;
 
@@ -24,6 +25,8 @@ public sealed class SettingsDocumentTests
         Assert.Equal(0.2f, settings.WindowJumpDesire);
         Assert.False(settings.ExternalEventsEnabled);
         Assert.True(settings.WindowLandingEnabled);
+        Assert.False(settings.HideInFullscreen);
+        Assert.Null(settings.PetRoster);
         Assert.Null(settings.PreferredDisplayId);
         Assert.Null(settings.WarningLimit);
         Assert.True(settings.TryValidate(out var error), error);
@@ -42,6 +45,9 @@ public sealed class SettingsDocumentTests
     [InlineData("{\"windowJumpDesire\":1.1}")]
     [InlineData("{\"warningLimit\":0}")]
     [InlineData("{\"warningLimit\":10001}")]
+    [InlineData("{\"petRoster\":[null]}")]
+    [InlineData("{\"petRoster\":[{\"roleId\":\"../slime\"}]}")]
+    [InlineData("{\"petRoster\":[{\"roleId\":\"slime\",\"scaleOverride\":0}]}")]
     public void InvalidValuesReturnDefaults(string json)
     {
         var parsed = SettingsDocument.TryParse(Encoding.UTF8.GetBytes(json), out var settings, out var error);
@@ -112,5 +118,21 @@ public sealed class SettingsDocumentTests
         var saved = Encoding.UTF8.GetString(SettingsDocument.Serialize(value));
         Assert.Contains("\"jumpDesire\": 0.2", saved);
         Assert.Contains("\"climbDesire\": 0.12", saved);
+    }
+
+    [Fact]
+    public void FullscreenSettingAndRosterRoundTripWithAnExplicitEmptyRoster()
+    {
+        var entries = new[]
+        {
+            new PetRosterEntry("咿米_Yimy", 1.25f, new PetBehaviorOverrides(WalkOverride: BooleanOverride.Disabled, JumpDesireOverride: 0.4f)),
+            new PetRosterEntry("slime", null, null)
+        };
+        var original = SettingsDocument.Defaults with { HideInFullscreen = true, PetRoster = entries };
+        Assert.True(SettingsDocument.TryParse(SettingsDocument.Serialize(original), out var restored, out var error), error);
+        Assert.True(restored.HideInFullscreen);
+        Assert.Equal(entries, restored.PetRoster);
+        Assert.True(SettingsDocument.TryParse("{\"petRoster\":[]}"u8, out restored, out error), error);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PetRosterEntry>>(restored.PetRoster));
     }
 }

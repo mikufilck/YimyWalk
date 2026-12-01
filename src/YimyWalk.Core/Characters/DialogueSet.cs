@@ -32,4 +32,7 @@ public sealed class DialogueSet
             : Default._groups.TryGetValue(group, out var fallback)
                 ? fallback
                 : Default._groups["idle"];
+
+    internal IReadOnlyList<string> GetDefined(string group) => _groups.TryGetValue(group, out var lines)
+        ? lines : Array.Empty<string>();
 }

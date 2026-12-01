@@ -32,6 +32,10 @@ public sealed record SettingsDocument
     public float WindowJumpDesire { get; init; } = DefaultWindowJumpDesire;
     public bool ExternalEventsEnabled { get; init; }
     public bool WindowLandingEnabled { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideInFullscreen { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PetRosterEntry>? PetRoster { get; init; }
     public string? PreferredDisplayId { get; init; }
     public int? WarningLimit { get; init; }
 
@@ -62,6 +66,8 @@ public sealed record SettingsDocument
             return Fail("preferredDisplayId must be empty or at most 128 characters", out error);
         if (WarningLimit is <= 0 or > MaxWarningLimit)
             return Fail($"warningLimit must be between 1 and {MaxWarningLimit}", out error);
+        if (PetRoster is { } roster && roster.Any(entry => entry is null || !entry.IsValid()))
+            return Fail("petRoster contains an invalid entry", out error);
 
         error = string.Empty;
         return true;
@@ -104,7 +110,7 @@ public sealed record SettingsDocument
         return JsonSerializer.SerializeToUtf8Bytes(settings, JsonOptions);
     }
 
-    private static bool IsInRange(float value, float minimum, float maximum)
+    internal static bool IsInRange(float value, float minimum, float maximum)
         => float.IsFinite(value) && value >= minimum && value <= maximum;
 
     private static bool Fail(string message, out string error)
