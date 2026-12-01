@@ -1,3 +1,14 @@
+# 2026-12-02 README 重写与非商业条款
+
+基线 `23a6bc6`。README 改为下载、桌面交互、角色制作、Core/App 架构及开发入口。GitHub 管理信息确认 `mikufilck/YimyWalk` 仍是 `Data-Echo/YimyWalk` 的公开 fork，API 记录约 9 MB、无子 fork、有四个正式 Release。现有问题区关闭，README 使用本仓库有效的贡献入口。共同提交 `3adad4d` 含早期非商业说明，Git 提交保留贡献署名。脱离方式及元数据影响见 [GitHub 官方文档](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/detaching-a-fork)。
+
+- ① 代码已实现。将项目使用条款写入 `LICENSE.md`。禁商用覆盖有权许可的原创代码、文档及其产物。继承贡献、角色素材和第三方依赖各按适用授权处理。新包的格式 2 清单纳入项目条款与实际还原的 .NET 运行时许可。已发布的 1.0.0 无附件改动。
+- ② 构建通过。`scripts/publish-yimywalk.ps1` 构建及验包通过，新包 `FILES=21 CHECKSUMS=20`。已发布的 1.0.0 格式 1 `FILES=17 CHECKSUMS=16` 兼容验包通过。README 通过 GitHub Markdown 渲染与仓库相对链接核对。
+- ③ Core 测试通过。发布脚本实跑 Core 195 项、App 25 项，0 失败、0 跳过。
+- ④ Windows 桌面未验证。本轮修改范围为文档与发布封装，桌面行为证据见 1.0.0 发布验收。
+
+本地证据位于 `artifacts/readme-license-20261202/`。
+
 # 2026-12-02 v1.0.0 正式发布
 
 [GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.0) 已发布并核对为 latest，Release ID `465238711`，正式版状态为 `draft=false`、`prerelease=false`。远端注解标签 `v1.0.0` 解引用为 `f95aabce6ef85445f0fb7c20fbfb7903b0c4df5b`。

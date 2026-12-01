@@ -1,5 +1,9 @@
 # Third-party notices
 
+## YimyWalk repository history
+
+The `mikufilck/YimyWalk` repository shares Git history with `Data-Echo/YimyWalk`. The common commit `3adad4dd8cfad751f42c54d8f4ab821f9814ff16` contains a project-specific noncommercial use notice in `README.md`. Git retains the original contribution metadata. The current project's [terms](LICENSE.md) cover the work its rights holders can license. Earlier contributions remain subject to their applicable grants.
+
 ## Adrianotiger/desktopPet (eSheep)
 
 - Source: <https://github.com/Adrianotiger/desktopPet>
@@ -26,15 +30,11 @@ The upstream README credits NAudio and several sprite authors. The historical au
 - `Characters/slime/sprite.png`, `Characters/咿米_Yimy/sprite.png`, and `Characters/咿米_Line/sprite.png` are the roles shipped in the release. `tests/Fixtures/Characters/cat/sprite.png` is retained only for multi-role regression tests.
 - They are project sample assets and are not copied from the upstream snapshot.
 - The two Yimy sprites were supplied by the project owner on 2026-10-13 with an explicit request to bundle them as starter roles. Their source filenames were `Yimy.jpg` and `Yimy_no.jpg`, but both files contain transparent PNG data. They are copied byte-for-byte as `sprite.png`; no image conversion or generated artwork is involved.
+- The project logo and app icon also use supplied project artwork. The permission to bundle an asset with YimyWalk does not grant separate rights to use the artwork, character or marks elsewhere.
 
 ## Yimy speech-bubble artwork
 
-The 2026-11-03 manager UI refresh reuses the existing project `logo.png` and character sprite frames without changing their source files. Navigation and action icons are inline SVG geometry; the small paw accents and dotted border are drawn in code. The decorative character panel and its embedded `icon_yimy.png` resource were removed during the layout simplification; the source file remains unchanged. No reference-sheet bitmap, new third-party media, AI-generated character artwork or additional package dependency is introduced by this refresh.
-
-- `src/YimyWalk.App/Resources/Dialogue/yimy-bubble.png` is original project UI artwork generated with the built-in OpenAI image generation tool on 2026-11-01 under the project owner's explicit authorization.
-- The owner's reference screenshot supplied the broad bubble silhouette; the new image is not a crop or reproduction of that screenshot. Existing owner-supplied Yimy sprites supplied visual context and were not modified.
-- Public character facts and the blush representative color were consulted through the Moegirl entry and its readable mirror. No encyclopedia image, article text, third-party sprite or font file is bundled for this change. Runtime text uses an installed Windows font.
-- Provenance, source links, file hash and the complete generation prompt are recorded in [`docs/YIMY_VISUAL_STYLE.md`](docs/YIMY_VISUAL_STYLE.md).
+Since v1.0.0, the speech frame and ornaments are drawn by `BubbleRenderer`. Text uses an installed Windows font. The previous embedded speech-frame image was generated for the project with explicit authorization on 2026-11-01 and remains in older versions. See the [current design and historical prompt](docs/YIMY_VISUAL_STYLE.md).
 
 ## AntdUI 2.4.12
 
@@ -44,3 +44,7 @@ The 2026-11-03 manager UI refresh reuses the existing project `logo.png` and cha
 - License: Apache-2.0
 - Use in YimyWalk: WinForms management shell only (`Button`, `Switch`, `Select`, `InputNumber`, and `Panel`). Pet windows, rendering and Core do not depend on the UI package.
 - The package has no additional direct package dependency. The NuGet package and license metadata are copied into the normal restore/publish process; no CDN, Node, or runtime network access is required.
+
+## .NET runtime and Windows Desktop runtime
+
+The self-contained Windows x64 build includes the .NET runtime and Windows Desktop runtime packs from Microsoft. Their MIT license texts accompany the applicable packs. New packages copy both licenses and the .NET runtime's third-party notices from the restored runtime packs into `licenses/`. The listed runtime files are independent of YimyWalk's project terms.

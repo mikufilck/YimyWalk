@@ -5,9 +5,18 @@ if ([string]::IsNullOrWhiteSpace($Version)) { $Version = & (Join-Path $PSScriptR
 $package = (Resolve-Path -LiteralPath $Path).Path
 $manifest = Get-Content -LiteralPath (Join-Path $package 'PACKAGE_MANIFEST.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($manifest.version -ne $Version) { throw "Package version must be $Version." }
-foreach ($file in @('YimyWalk.exe', 'Start-YimyWalk.ps1', 'run-yimywalk.ps1',
-    'Characters/slime/sprite.png', 'Characters/咿米_Yimy/sprite.png', 'Characters/咿米_Line/sprite.png', 'THIRD_PARTY_NOTICES.md',
-    'licenses/StbImageNext-LICENSE.txt', 'licenses/Apache-2.0.txt', 'RELEASE_NOTES.md', 'PACKAGE_README.txt')) {
+$expectedLicenses = @('THIRD_PARTY_NOTICES.md', 'licenses/StbImageNext-LICENSE.txt', 'licenses/Apache-2.0.txt')
+if ($manifest.formatVersion -eq 2) {
+    $expectedLicenses += @('LICENSE.md', 'licenses/DotNet-LICENSE.txt', 'licenses/DotNet-THIRD-PARTY-NOTICES.txt', 'licenses/WindowsDesktop-LICENSE.txt')
+} elseif ($manifest.formatVersion -ne 1) {
+    throw "Unsupported package manifest format: $($manifest.formatVersion)"
+}
+foreach ($license in $expectedLicenses) {
+    if ($manifest.licenseFiles -cnotcontains $license) { throw "Manifest has no entry for: $license" }
+}
+foreach ($file in (@('YimyWalk.exe', 'Start-YimyWalk.ps1', 'run-yimywalk.ps1',
+    'Characters/slime/sprite.png', 'Characters/咿米_Yimy/sprite.png', 'Characters/咿米_Line/sprite.png',
+    'RELEASE_NOTES.md', 'PACKAGE_README.txt') + $expectedLicenses)) {
     if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) { throw "Missing: $file" }
 }
 if (Test-Path -LiteralPath (Join-Path $package 'Characters/cat')) { throw 'Release package must not include the built-in cat sample.' }

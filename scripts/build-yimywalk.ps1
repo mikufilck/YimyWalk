@@ -72,12 +72,38 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'Characters') -Destination $characters -Recurse
 
     Copy-Item -LiteralPath (Join-Path $root 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $publish 'THIRD_PARTY_NOTICES.md') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE.md') -Destination (Join-Path $publish 'LICENSE.md') -Force
     Copy-Item -LiteralPath (Join-Path $root 'RELEASE_NOTES.md') -Destination (Join-Path $publish 'RELEASE_NOTES.md') -Force
     Copy-Item -LiteralPath (Join-Path $root 'Start-YimyWalk.ps1') -Destination (Join-Path $publish 'Start-YimyWalk.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $root 'scripts\run-yimywalk.ps1') -Destination (Join-Path $publish 'run-yimywalk.ps1') -Force
     $licenses = Join-Path $publish 'licenses'
     if (Test-Path $licenses) { Remove-Item -LiteralPath $licenses -Recurse -Force }
     Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination $licenses -Recurse
+
+    # Use the notices distributed with the actual restored runtime packs.
+    $assetsPath = Join-Path $root 'src\YimyWalk.App\obj\project.assets.json'
+    $assets = Get-Content -LiteralPath $assetsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $runtimePacks = $assets.project.frameworks.PSObject.Properties.Value | ForEach-Object { $_.downloadDependencies }
+    $runtimeNotices = @{
+        'Microsoft.NETCore.App.Runtime.win-x64' = @{'LICENSE.TXT' = 'DotNet-LICENSE.txt'; 'THIRD-PARTY-NOTICES.TXT' = 'DotNet-THIRD-PARTY-NOTICES.txt'}
+        'Microsoft.WindowsDesktop.App.Runtime.win-x64' = @{'LICENSE' = 'WindowsDesktop-LICENSE.txt'}
+    }
+    foreach ($packName in $runtimeNotices.Keys) {
+        $pack = $runtimePacks | Where-Object name -eq $packName | Select-Object -First 1
+        if ($null -eq $pack -or $pack.version -notmatch '^\[(?<version>[^,]+),\s*\k<version>\]$') {
+            throw "Restore did not resolve an exact version of $packName."
+        }
+        $relativePack = Join-Path $packName.ToLowerInvariant() $Matches.version
+        foreach ($notice in $runtimeNotices[$packName].GetEnumerator()) {
+            $source = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object {
+                Join-Path (Join-Path $_ $relativePack) $notice.Key
+            } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if (-not $source) { throw "Missing $($notice.Key) in restored runtime pack $relativePack." }
+            Copy-Item -LiteralPath $source -Destination (Join-Path $licenses $notice.Value)
+        }
+    }
+    $licenseFiles = @('LICENSE.md', 'THIRD_PARTY_NOTICES.md') + @(Get-ChildItem -LiteralPath $licenses -File |
+        Sort-Object Name | ForEach-Object { "licenses/$($_.Name)" })
     $packageReadme = @"
 YimyWalk v$Version offline Windows x64 package
 
@@ -87,13 +113,14 @@ Start-YimyWalk.ps1 is retained as an optional diagnostic wrapper.
 
 Characters/<role-id>/sprite.png is the required role format. The package does not
 enable networking, startup registration, or administrator privileges.
-Third-party license and attribution information is in THIRD_PARTY_NOTICES.md.
+Project terms are in LICENSE.md. Third-party notices and licenses are listed in
+THIRD_PARTY_NOTICES.md.
 "@
     [IO.File]::WriteAllText((Join-Path $publish 'PACKAGE_README.txt'), $packageReadme.TrimStart(), [Text.UTF8Encoding]::new($false))
 
     $roles = @(Get-ChildItem -LiteralPath $characters -Directory | Sort-Object Name | ForEach-Object { $_.Name })
     $manifest = [ordered]@{
-        formatVersion = 1
+        formatVersion = 2
         product = 'YimyWalk'
         version = $Version
         architecture = 'win-x64'
@@ -101,7 +128,7 @@ Third-party license and attribution information is in THIRD_PARTY_NOTICES.md.
         selfContained = $true
         requiredRuntimes = @()
         roles = $roles
-        licenseFiles = @('THIRD_PARTY_NOTICES.md', 'licenses/StbImageNext-LICENSE.txt', 'licenses/Apache-2.0.txt')
+        licenseFiles = $licenseFiles
         networkEnabledByDefault = $false
         startupRegistrationEnabled = $false
         requiresAdministrator = $false
@@ -109,10 +136,8 @@ Third-party license and attribution information is in THIRD_PARTY_NOTICES.md.
     $manifestPath = Join-Path $publish 'PACKAGE_MANIFEST.json'
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
-    $requiredFiles = @(
-        'YimyWalk.exe', 'THIRD_PARTY_NOTICES.md', 'RELEASE_NOTES.md',
-        'Start-YimyWalk.ps1', 'run-yimywalk.ps1', 'licenses/StbImageNext-LICENSE.txt', 'licenses/Apache-2.0.txt',
-        'PACKAGE_README.txt', 'PACKAGE_MANIFEST.json')
+    $requiredFiles = @('YimyWalk.exe', 'RELEASE_NOTES.md', 'Start-YimyWalk.ps1', 'run-yimywalk.ps1',
+        'PACKAGE_README.txt', 'PACKAGE_MANIFEST.json', 'licenses/StbImageNext-LICENSE.txt', 'licenses/Apache-2.0.txt') + $licenseFiles
     foreach ($file in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $publish $file) -PathType Leaf)) {
             throw "Publish package is missing required file: $file"

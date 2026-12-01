@@ -37,7 +37,7 @@ YimyWalk 是一个**离线运行的 Windows x64 桌面 2D 宠物引擎**。核�
 | `Characters/` | 随包初始角色（`slime`、`咿米_Yimy`、`咿米_Line`）；两套咿米含动画配置，PNG 为原素材 | 换/加初始角色 |
 | `examples/character-template/` | 作者模板（含 `character.json` + `dialogue.txt`） | 改角色格式文档的配套示例 |
 | `docs/` | 规格、架构、状态交接、测试入口、角色格式、上游审计、索引 | 见 [§7](#7-文档地图) |
-| `licenses/` + `THIRD_PARTY_NOTICES.md` | 第三方许可与署名 | 增删依赖时必须同步 |
+| `LICENSE.md`、`licenses/`、`THIRD_PARTY_NOTICES.md` | 项目非商业条款、第三方许可和早期贡献与素材来源 | 更新授权覆盖或依赖时同步 |
 | `Directory.Build.props` | 统一版本号真源（默认 `1.0.0`，脚本从此读取，可显式 `-Version` 覆盖） | 改默认版本 |
 | `global.json` | 锁定 SDK `8.0.425`（`rollForward: latestPatch`） | 升级 SDK 时 |
 | `YimyWalk.sln` | 只含 Core / Core.Tests / App / App.Tests / CharacterValidator **5 个项目** | 新项目入解决方案 |
