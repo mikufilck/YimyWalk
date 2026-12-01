@@ -544,7 +544,7 @@ internal sealed class AppHost : ApplicationContext
     {
         var window = new PetWindow(instance, _session, _surfaceCache, _settings.Scale, _clock);
         window.Interaction += group => PublishDialogue(instance, group);
-        window.ContextRequested += point => (_petMenu ??= new PetContextMenu(this)).OpenFor(instance, point);
+        window.ContextRequested += () => (_petMenu ??= new PetContextMenu(this)).OpenFor(window);
         _windows.Add(window);
         try { PublishDialogue(instance, "created"); }
         catch { _windows.Remove(instance.InstanceId); _dialogue.RemovePet(instance.InstanceId); throw; }

@@ -6,6 +6,7 @@ namespace YimyWalk.App.Windows;
 
 internal sealed class PetWindow : Form
 {
+    private const byte OpaqueThreshold = 12;
     private readonly PetEngine _engine;
     private readonly FrameSurfaceCache _cache;
     private readonly Host.DesktopWorldSurface? _desktopSurface;
@@ -28,7 +29,7 @@ internal sealed class PetWindow : Form
     private bool _cacheDefinitionRetained;
     private float _dpiScale = 1f;
     public event Action<string>? Interaction;
-    public event Action<Point>? ContextRequested;
+    public event Action? ContextRequested;
 
     public PetWindow(PetInstance instance, PetSession session, FrameSurfaceCache cache, float globalScale = 1f, Host.IMonotonicClock? clock = null)
     {
@@ -213,7 +214,7 @@ internal sealed class PetWindow : Form
     private void HandleMouseUp(object? sender, MouseEventArgs e)
     {
         if (e.Button == MouseButtons.Right && !_pressed && IsOpaque(e.Location))
-            ContextRequested?.Invoke(PointToScreen(e.Location));
+            ContextRequested?.Invoke();
         else if (e.Button == MouseButtons.Left)
         {
             var clicked = _pressed && !_dragging && IsOpaque(e.Location);
@@ -237,7 +238,26 @@ internal sealed class PetWindow : Form
 
     private bool IsOpaque(Point point) => _surface is { } surface
         && point.X >= 0 && point.Y >= 0 && point.X < surface.Bitmap.Width && point.Y < surface.Bitmap.Height
-        && surface.Alpha[point.Y * surface.Bitmap.Width + point.X] >= 12;
+        && surface.Alpha[point.Y * surface.Bitmap.Width + point.X] >= OpaqueThreshold;
+
+    internal (int Left, int Right) OpaqueSpan(int screenTop, int screenBottom)
+    {
+        if (_surface is not { } surface) return (Left, Right);
+        var width = surface.Bitmap.Width;
+        var start = Math.Max(0, screenTop - Top);
+        var end = Math.Min(surface.Bitmap.Height, screenBottom - Top);
+        var left = width;
+        var right = 0;
+        for (var y = start; y < end; y++)
+        {
+            var row = y * width;
+            for (var x = 0; x < left; x++)
+                if (surface.Alpha[row + x] >= OpaqueThreshold) { left = x; break; }
+            for (var x = width - 1; x >= right; x--)
+                if (surface.Alpha[row + x] >= OpaqueThreshold) { right = x + 1; break; }
+        }
+        return right > left ? (Left + left, Left + right) : (Left, Right);
+    }
 
     private float EffectiveScale
         => PetLimits.EffectiveScale(Instance.Definition.CellWidth, Instance.Definition.CellHeight,

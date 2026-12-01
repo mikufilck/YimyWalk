@@ -142,7 +142,7 @@ graph TD
 | `UI/InstanceSettingState.cs` | 生成走动 / 气泡的全局开关状态及暂停提示；数值设置不重复显示来源与数值 |
 | `UI/Controls/CharacterFramePreview.cs` | 单帧 idle(index 0) 静态预览（按原分辨率取帧 + NearestNeighbor） |
 | `UI/Controls/CharacterPostcard.cs` | 首页明信片、角色背光、邮戳和票根分界 |
-| `UI/Controls/PetContextMenu.cs` | 实际桌宠的右键菜单，按实例 ID 路由 |
+| `UI/Controls/PetContextMenu.cs` | 实际桌宠脚边的右键气泡，按实例 ID 路由 |
 | `UI/Pages/OverviewPage.cs` | 桌面：角色原帧预览、票根创建与全局操作菜单 |
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |
 | `UI/Pages/CharactersPage.cs` | 角色：列表、详情、idle 预览；页头刷新保留预览选择，预览下设为默认 |

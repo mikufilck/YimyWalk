@@ -1,3 +1,14 @@
+# 2026-12-01 桌宠脚边的互动气泡
+
+基线为 `f1988a8`。用户指定沿用旧首页角色脚边的横排圆角工具栏。对照此前的 `overview-expanded.png` 复用了白色圆角按钮、粉色边框与喂食骨头图标，并用气泡尖角指向桌宠。
+
+- ① 代码已实现。右键在桌宠脚下打开气泡；贴近任务栏时，通过当前帧下段的 alpha 范围把气泡放到脚边。保留喂食、走动、详情和移除，并按实例 ID 路由。点击外部关闭。
+- ② 构建通过。`DesktopInputSmoke` 和 `ManagerUiSmoke` 的 Release x64 构建为 0 警告、0 错误。
+- ③ Core 测试通过。`scripts/test-yimywalk.ps1` 实跑 Core 188 / App 24，0 失败、0 跳过。
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI / 150% 下，实测脚下与任务栏旁气泡布局、透明圆角点透、打开菜单时前台焦点、外部点击关闭、单只走动及详情导航。完整输入测试输出 `PET BUBBLE_MENU_FOOT_EDGE_DISMISS_FOCUS=PASS` 和 `RESULT PASS`。复看两种位置截图，第二轮将任务栏旁气泡贴近角色轮廓。隔离预览进程已启动一只咿米，窗口响应正常。
+
+Windows 桌面未验证多屏和系统 DPI 切换。入口为 `scripts/desktop-input-smoke.ps1 -Output artifacts/foot-menu-20261201`，截图 `pet-menu.png` 与 `pet-menu-edge.png` 和日志位于该目录。正式发布标签沿用上次发布记录。
+
 # 2026-12-01 桌宠点击、右键菜单与咿米明信片
 
 基线为 `190d4f1`。用户要求单只互动从首页移到实际桌宠上。首页改用明信片构图，以作者手绘原帧、狗爪邮戳和带齿孔的创建票根呈现。设计来源见 [UI_DESIGN](UI_DESIGN.md)。

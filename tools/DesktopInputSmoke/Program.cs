@@ -439,16 +439,17 @@ try
     }
     Console.WriteLine("PET LEFT_CLICK_YIMY_RANDOM_NO_DRAG_NO_ACTIVATE=PASS");
 
+    Invoke(hostType, host, "ClearDialogues");
+    var originalBackground = probe.BackColor;
+    probe.BackColor = Color.FromArgb(242, 234, 248);
     var petContext = OpenPetMenu(yimy, host);
-    Require(petContext.Items.OfType<ToolStripLabel>().Single().Text == "咿米", "right click opens the clicked pet's menu");
-    if (args.Length == 2 && args[0] == "--output")
-    {
-        Directory.CreateDirectory(args[1]);
-        using var menuImage = new Bitmap(petContext.Width, petContext.Height);
-        using var graphics = Graphics.FromImage(menuImage);
-        graphics.CopyFromScreen(petContext.PointToScreen(Point.Empty), Point.Empty, menuImage.Size);
-        menuImage.Save(Path.Combine(args[1], "pet-menu.png"));
-    }
+    Require(petContext.AccessibleName == "咿米的互动菜单", "right click opens the clicked pet's menu");
+    var span = ((int Left, int Right))Invoke(yimy.GetType(), yimy, "OpaqueSpan", petContext.Top, petContext.Bottom);
+    Require(workArea.Contains(petContext.Bounds) && (petContext.Left >= span.Right || petContext.Right <= span.Left),
+        "pet at the bottom opens its menu beside the sprite and clear of the taskbar");
+    Require(Native.GetForegroundWindow() == proofForeground, "opening the pet menu preserves foreground focus");
+    Require(Native.WindowFromPoint(petContext.Location) != petContext.Handle, "rounded menu corners pass input through");
+    SavePetMenuShot(args, "pet-menu-edge.png", yimy, petContext, workArea);
     ClickMenuEntry(petContext, "停止走动");
     Require(Property(Property(yimyInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Disabled"
         && Property(Property(otherInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit"
@@ -457,8 +458,26 @@ try
     ClickMenuEntry(petContext, "允许走动");
     Require(Property(Property(yimyInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit",
         "reenabling walking restores inheritance");
+
+    Invoke(hostType, host, "PausePets");
+    var menuPetFoot = (System.Numerics.Vector2)Property(yimyInstance, "FootPosition");
+    var raisedFoot = menuPetFoot - new System.Numerics.Vector2(0, 210);
+    SetProperty(yimyInstance, "FootPosition", raisedFoot);
+    Invoke(yimy.GetType(), yimy, "RefreshFrame");
     petContext = OpenPetMenu(yimy, host);
-    ClickMenuEntry(petContext, "管理这只桌宠");
+    Require(petContext.Top >= raisedFoot.Y && workArea.Contains(petContext.Bounds), "menu appears below the feet when there is space");
+    SavePetMenuShot(args, "pet-menu.png", yimy, petContext, workArea);
+    Native.SetCursorPos(probe.Left + 20, probe.Top + 20);
+    Native.MouseClick();
+    Pump(100);
+    Require(!petContext.Visible && Native.GetForegroundWindow() == proofForeground, "outside click dismisses the pet menu");
+    Console.WriteLine("PET BUBBLE_MENU_FOOT_EDGE_DISMISS_FOCUS=PASS");
+    SetProperty(yimyInstance, "FootPosition", menuPetFoot);
+    Invoke(yimy.GetType(), yimy, "RefreshFrame");
+    Invoke(hostType, host, "ResumePets");
+    probe.BackColor = originalBackground;
+    petContext = OpenPetMenu(yimy, host);
+    ClickMenuEntry(petContext, "详情");
     Require(manager.Visible && Property(manager, "SelectedPage").ToString() == "Pets", "manage action opens pet details");
     var activeList = Descendants(manager).OfType<ListView>().Single(list => list.Visible);
     Require(activeList.SelectedItems[0].Tag is Guid selectedYimy && selectedYimy == yimyId, "manage action selects the clicked pet");
@@ -744,7 +763,7 @@ static void ClickTrayMenuItem(NotifyIcon icon, string text)
     Console.WriteLine($"TRAY MENU_CLICK={text}");
 }
 
-static void ClickMenuEntry(ContextMenuStrip menu, string text)
+static void ClickMenuEntry(ToolStripDropDown menu, string text)
 {
     var item = menu.Items.Cast<ToolStripItem>().Single(candidate => candidate.Text == text);
     var point = menu.PointToScreen(new Point(item.Bounds.Left + item.Bounds.Width / 2, item.Bounds.Top + item.Bounds.Height / 2));
@@ -780,15 +799,26 @@ static Point OpaqueBodyPoint(Form pet)
     return pet.PointToScreen(FindPixel(alpha, pet.Size, a => a >= 12)!.Value);
 }
 
-static ContextMenuStrip OpenPetMenu(Form pet, object host)
+static ToolStripDropDown OpenPetMenu(Form pet, object host)
 {
     var point = OpaqueBodyPoint(pet);
     Native.SetCursorPos(point.X, point.Y);
     Native.MouseRightClick();
     Pump(110);
-    var menu = PrivateField(host, "_petMenu") as ContextMenuStrip;
+    var menu = PrivateField(host, "_petMenu") as ToolStripDropDown;
     Require(menu is { Visible: true }, "right click on opaque sprite opens its context menu");
     return menu!;
+}
+
+static void SavePetMenuShot(string[] args, string name, Form pet, ToolStripDropDown menu, Rectangle workArea)
+{
+    if (args.Length != 2 || args[0] != "--output") return;
+    Directory.CreateDirectory(args[1]);
+    var region = Rectangle.Intersect(Rectangle.Inflate(Rectangle.Union(pet.Bounds, menu.Bounds), 18, 18), workArea);
+    using var shot = new Bitmap(region.Width, region.Height);
+    using var graphics = Graphics.FromImage(shot);
+    graphics.CopyFromScreen(region.Location, Point.Empty, shot.Size);
+    shot.Save(Path.Combine(args[1], name));
 }
 
 static IEnumerable<Control> Descendants(Control root)
