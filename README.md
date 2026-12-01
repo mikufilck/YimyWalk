@@ -46,3 +46,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-release-package
 ## 非商业许可
 
 源码公开供非商业使用、学习和修改。**商业使用、出售、收费分发或商业捆绑须事先取得相应权利人的书面授权。** 项目条款覆盖有权许可的部分。早期贡献、咿米及其他角色素材、标识和第三方依赖按各自来源与授权处理。 [项目使用条款](LICENSE.md) · [来源与第三方声明](THIRD_PARTY_NOTICES.md)
+
+**咿米彩色版和线稿版原画由 YimyWalk 官方软件包提供。** 转载原图、发布改图或转发含原画的便携包，须另行取得原画权利人的授权。分享软件可转发 [官方发布页](https://github.com/mikufilck/YimyWalk/releases)。

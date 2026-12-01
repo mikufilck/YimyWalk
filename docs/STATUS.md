@@ -1,3 +1,14 @@
+# 2026-12-02 咿米原画的再分发范围
+
+基线 `cc3ca3d`。用户允许对原画采用非商业署名相同方式共享或限制再分发。仓库现有记录为随官方包提供，故将两套原画的再分发授权单独写入 `LICENSE.md`、`THIRD_PARTY_NOTICES.md` 和 README。转载原图、发布改图及重新分发含原画的包需要单独授权。项目代码继续用非商业条款。获得权利人对具体素材的授权后才可标注 CC BY-NC-SA 4.0。
+
+- ① 文档已更新。软件代码及角色原画沿用原文件。
+- ② 构建通过。Windows x64 本地构建及格式 2 验包通过。包内附更新后的项目条款和第三方声明。
+- ③ Core 测试通过。构建流程实跑 Core 195 项、App 25 项，0 失败、0 跳过。
+- ④ Windows 桌面未验证。本轮范围为授权声明。
+
+证据位于 `artifacts/yimy-artwork-terms-20261202/`。已发布的 1.0.0 GitHub 附件沿用其发布时版本。
+
 # 2026-12-02 README 重写与非商业条款
 
 基线 `23a6bc6`。README 改为下载、桌面交互、角色制作、Core/App 架构及开发入口。GitHub 管理信息确认 `mikufilck/YimyWalk` 仍是 `Data-Echo/YimyWalk` 的公开 fork，API 记录约 9 MB、无子 fork、有四个正式 Release。现有问题区关闭，README 使用本仓库有效的贡献入口。共同提交 `3adad4d` 含早期非商业说明，Git 提交保留贡献署名。脱离方式及元数据影响见 [GitHub 官方文档](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/detaching-a-fork)。

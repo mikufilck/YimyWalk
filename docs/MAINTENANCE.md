@@ -55,6 +55,8 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 
 项目的 [非商业使用条款](../LICENSE.md) 按权利范围适用，早期贡献与角色素材见 [第三方声明](../THIRD_PARTY_NOTICES.md)。新包清单格式 2 会附带项目条款与还原版本的运行时许可，验包兼容格式 1。GitHub fork 状态核对见 [README 重写交接](STATUS.md#2026-12-02-readme-重写与非商业条款)。
 
+咿米彩色和线稿原画获准随官方包发布。原图、改图和含原画的重打包须由素材权利人另行授权。将来如采用 CC BY-NC-SA 4.0，先记录权利人同意的具体文件和署名方式；当前资产按 [咿米原画条款](../LICENSE.md#咿米原画) 处理。
+
 当前正式版为 [v1.0.0](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.0)，标签指向 `f95aabc`，当前为 latest。Windows x64 ZIP 和 SHA256SUMS.txt 已发布并完成下载校验。证据见 [正式发布记录](STATUS.md#2026-12-02-v100-正式发布)，本地产物位于 `artifacts/release-1.0.0/`。后续修改进入下一维护版本。组件维护继续复用 NumberOverrideEditor / SettingRows / UiLayout，多屏等硬件验收具备条件时继续。
 
 保留 HardLimit 公开 API 与 WarningLimit 设置字段的兼容性；它们未在生产启用，不自动构成获准删除的理由。后续结构拆分由实际改动需要决定，不照抄旧评审的拆类数量目标。

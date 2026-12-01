@@ -30,6 +30,7 @@ The upstream README credits NAudio and several sprite authors. The historical au
 - `Characters/slime/sprite.png`, `Characters/咿米_Yimy/sprite.png`, and `Characters/咿米_Line/sprite.png` are the roles shipped in the release. `tests/Fixtures/Characters/cat/sprite.png` is retained only for multi-role regression tests.
 - They are project sample assets and are not copied from the upstream snapshot.
 - The two Yimy sprites were supplied by the project owner on 2026-10-13 with an explicit request to bundle them as starter roles. Their source filenames were `Yimy.jpg` and `Yimy_no.jpg`, but both files contain transparent PNG data. They are copied byte-for-byte as `sprite.png`; no image conversion or generated artwork is involved.
+- For `Characters/咿米_Yimy/sprite.png` and `Characters/咿米_Line/sprite.png`, the recorded permission covers bundling in official YimyWalk releases. Reposting the artwork, publishing edited versions, and redistributing packages containing either image require separate permission from the rights holder, including for noncommercial redistribution. Share the [official release page](https://github.com/mikufilck/YimyWalk/releases) to point people to the package. See [Yimy artwork terms](LICENSE.md#咿米原画).
 - The project logo and app icon also use supplied project artwork. The permission to bundle an asset with YimyWalk does not grant separate rights to use the artwork, character or marks elsewhere.
 
 ## Yimy speech-bubble artwork
