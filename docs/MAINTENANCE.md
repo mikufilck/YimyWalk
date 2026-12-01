@@ -50,6 +50,8 @@ M0–M4 仍是完整目标。图标分身、额外动作、完整事件调度、
 
 ## 下一次工作的入口
 
+1.0 发布先等用户决定增补范围。首轮候选为完整隐藏与勿扰、角色导入和动作预览、咿米进食反馈。源码依据见 [发布前功能复核](STATUS.md#2026-12-02-10-发布前功能复核)。
+
 当前正式版为 [v0.3.2](https://github.com/mikufilck/YimyWalk/releases/tag/v0.3.2)，标签指向 589e10a；Windows x64 ZIP 与 SHA256SUMS.txt 已发布，非草稿、非预发布，当前 latest。完整摘要和远端证据见 STATUS，产物位于 `artifacts/release-0.3.2/`；旧预览仅供对照。后续修改应进入下一维护版本，不覆盖已发布标签或附件。组件维护继续复用 NumberOverrideEditor / SettingRows / UiLayout，保持简短文案与可爱布局。多屏等硬件验收具备条件时继续，不把 UNVERIFIED 改写为 PASS。
 
 保留 HardLimit 公开 API 与 WarningLimit 设置字段的兼容性；它们未在生产启用，不自动构成获准删除的理由。后续结构拆分由实际改动需要决定，不照抄旧评审的拆类数量目标。
