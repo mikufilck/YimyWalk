@@ -19,10 +19,9 @@ internal sealed class OverviewPage : ManagerPage
     private string? _chosenRole;
     private bool _bindingRoles;
 
-    public OverviewPage(AppHost host) : base(host)
+    public OverviewPage(AppHost host) : base(host, ManagerPageId.Overview)
     {
         Padding = Padding.Empty;
-        BackColor = UiTheme.DeskEdge;
         var layout = CreateRootLayout();
         layout.AutoSize = false;
         layout.Dock = DockStyle.Fill;
@@ -30,9 +29,9 @@ internal sealed class OverviewPage : ManagerPage
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(stage, 0, layout.RowCount++);
 
-        var ticket = new Panel { Dock = DockStyle.Fill, Margin = new Padding(12, 0, 12, 0), BackColor = Color.Transparent };
+        var ticket = new Panel { Dock = DockStyle.Fill, Margin = new Padding(30, 12, 20, 16), BackColor = Color.Transparent };
         BuildTicket(ticket);
-        var postcard = new CharacterPostcard(ticket) { Name = "CharacterPostcard" };
+        var postcard = new CharacterPostcard(ticket, _create) { Name = "CharacterPostcard" };
         _preview = new CharacterFramePreview(host.SurfaceCache)
         {
             Name = "PostcardRolePreview", BackColor = Color.Transparent,
@@ -42,13 +41,13 @@ internal sealed class OverviewPage : ManagerPage
         postcard.Artwork.SizeChanged += (_, _) =>
         {
             var area = postcard.Artwork.ClientSize;
-            var size = (int)(Math.Min(area.Width, area.Height) * .90);
+            var size = (int)(Math.Min(area.Width, area.Height) * .92);
             _preview.SetBounds((area.Width - size) / 2, (area.Height - size) / 2, size, size);
         };
         stage.Controls.Add(postcard);
         stage.SizeChanged += (_, _) =>
         {
-            var margin = LogicalToDeviceUnits(24);
+            var margin = LogicalToDeviceUnits(15);
             var width = Math.Max(1, Math.Min(LogicalToDeviceUnits(940), stage.ClientSize.Width - margin * 2));
             var height = Math.Max(1, Math.Min(LogicalToDeviceUnits(450), stage.ClientSize.Height - margin * 2));
             postcard.SetBounds((stage.Width - width) / 2, (stage.Height - height) / 2, width, height);
@@ -130,7 +129,7 @@ internal sealed class OverviewPage : ManagerPage
         var counts = UiLayout.Flow();
         counts.Margin = new Padding(0, 0, 0, 10);
         counts.Controls.AddRange(new Control[] { quantity, _createCount });
-        _create.Margin = new Padding(0, 0, 0, 0);
+        _create.Margin = Padding.Empty;
         _create.Click += (_, _) =>
         {
             if (_rolePicker.SelectedValue is not RoleChoice selected) return;
@@ -143,16 +142,17 @@ internal sealed class OverviewPage : ManagerPage
         UiLayout.AddRow(content, roleLabel);
         UiLayout.AddRow(content, _rolePicker);
         UiLayout.AddRow(content, counts);
-        UiLayout.AddRow(content, _create);
-        ticket.Controls.Add(content);
+        ticket.Controls.AddRange(new Control[] { content, _create });
         ticket.SizeChanged += (_, _) =>
         {
             var side = LogicalToDeviceUnits(13);
-            var width = Math.Max(1, Math.Min(LogicalToDeviceUnits(240), ticket.Width - 2 * side));
+            var width = Math.Max(1, Math.Min(LogicalToDeviceUnits(260), ticket.Width - 2 * side));
+            var left = Math.Max(side, (ticket.Width - width) / 2);
+            var stub = Math.Min(LogicalToDeviceUnits(75), ticket.Height / 4);
             content.MinimumSize = new Size(width, 0);
             content.Width = width;
-            content.Location = new Point(Math.Max(side, (ticket.Width - width) / 2),
-                Math.Max(0, (ticket.Height - content.GetPreferredSize(new Size(width, 0)).Height) / 2));
+            content.Location = new Point(left, Math.Max(0, (ticket.Height - stub - content.GetPreferredSize(new Size(width, 0)).Height) / 2));
+            _create.SetBounds(left, Math.Max(0, ticket.Height - (stub + _create.Height) / 2), width, _create.Height);
         };
     }
 

@@ -12,22 +12,20 @@ namespace YimyWalk.App.UI;
 internal sealed class ManagerForm : Form
 {
     private readonly AppHost _host;
-    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, BackColor = UiTheme.Cream };
+    private readonly Panel _pageHost = new() { BackColor = UiTheme.DeskPaper };
     private readonly LinkLabel _saveError = new()
     {
         Text = "设置保存失败，点击查看并重试。", AccessibleName = "设置保存失败",
-        Dock = DockStyle.Bottom, AutoSize = true, Visible = false,
+        Visible = false,
         Font = UiTheme.BodyFont, LinkColor = UiTheme.NavInk, ActiveLinkColor = UiTheme.Ink,
-        LinkBehavior = LinkBehavior.HoverUnderline, Padding = new Padding(28, 8, 28, 16)
+        LinkBehavior = LinkBehavior.HoverUnderline, Padding = new Padding(16, 5, 16, 5)
     };
     private readonly Dictionary<ManagerPageId, ManagerPage> _pages = new();
-    private readonly Dictionary<ManagerPageId, AntdUI.Button> _navigation = new();
+    private JournalBook _book = null!;
     private readonly PictureBox _brandLogo = new()
     {
         Name = "BrandLogo",
         AccessibleName = "YimyWalk 标志",
-        Dock = DockStyle.Fill,
-        Margin = new Padding(6, 6, 12, 6),
         SizeMode = PictureBoxSizeMode.Zoom,
         BackColor = Color.Transparent,
         TabStop = false
@@ -74,51 +72,39 @@ internal sealed class ManagerForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(44)));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(shell); shell.Controls.Add(new ManagerChrome(this), 0, 0);
-        var content = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Cream, Margin = Padding.Empty };
-        shell.Controls.Add(content, 0, 1);
-        content.Controls.Add(_pageHost);
-        content.Controls.Add(_saveError);
-        _saveError.LinkClicked += (_, _) => SelectPage(ManagerPageId.Settings);
-
-        var nav = new TableLayoutPanel
-        {
-            Name = "DeskNavigation",
-            Dock = DockStyle.Bottom,
-            ColumnCount = 6,
-            RowCount = 1,
-            Margin = Padding.Empty,
-            Height = LogicalToDeviceUnits(52),
-            Padding = new Padding(12, 2, 12, 5),
-            BackColor = UiTheme.DeskEdge
-        };
-        nav.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(84)));
-        for (var i = 0; i < 5; i++) nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-
+        _book = new JournalBook(_pageHost, _saveError, _brandLogo);
+        shell.Controls.Add(_book, 0, 1);
+        _saveError.LinkClicked += (_, _) => TurnToPage(ManagerPageId.Settings);
         using (var stream = typeof(ManagerForm).Assembly.GetManifestResourceStream("YimyWalk.App.Resources.logo.png")
             ?? throw new InvalidOperationException("Application logo resource is missing."))
         using (var source = Image.FromStream(stream))
             _brandLogo.Image = new Bitmap(source);
 
-        nav.Controls.Add(_brandLogo, 0, 0);
-        AddNavigation(nav, ManagerPageId.Overview, "桌面", 1);
-        AddNavigation(nav, ManagerPageId.Pets, "桌宠", 2);
-        AddNavigation(nav, ManagerPageId.Characters, "角色", 3);
-        AddNavigation(nav, ManagerPageId.Interactions, "互动设置", 4);
-        AddNavigation(nav, ManagerPageId.Settings, "设置", 5);
-        content.Controls.Add(nav);
+        AddBookmark(ManagerPageId.Overview, "桌面");
+        AddBookmark(ManagerPageId.Pets, "桌宠");
+        AddBookmark(ManagerPageId.Characters, "角色");
+        AddBookmark(ManagerPageId.Interactions, "互动设置");
+        AddBookmark(ManagerPageId.Settings, "设置");
 
         SelectPage(ManagerPageId.Overview);
     }
 
-    private void AddNavigation(TableLayoutPanel nav, ManagerPageId pageId, string label, int column)
+    private void AddBookmark(ManagerPageId pageId, string label)
+        => _book.AddBookmark(pageId, label, () => TurnToPage(pageId));
+
+    private void TurnToPage(ManagerPageId pageId)
     {
-        var button = UiTheme.CreateNavButton(label);
-        button.Tag = pageId;
-        button.IconSvg = UiMotifs.Icon(pageId switch { ManagerPageId.Overview => "home", ManagerPageId.Pets => "paw", ManagerPageId.Interactions => "heart", ManagerPageId.Settings => "settings", _ => "dog" });
-        button.AccessibleName = $"导航到{label}";
-        button.Click += (_, _) => SelectPage(pageId);
-        nav.Controls.Add(button, column, 0);
-        _navigation.Add(pageId, button);
+        if (pageId != _selectedPage) _book.Turn(() => SelectPage(pageId), pageId > _selectedPage);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData != (Keys.Control | Keys.PageDown) && keyData != (Keys.Control | Keys.PageUp))
+            return base.ProcessCmdKey(ref msg, keyData);
+        var step = keyData == (Keys.Control | Keys.PageDown) ? 1 : -1;
+        var page = Math.Clamp((int)_selectedPage + step, (int)ManagerPageId.Overview, (int)ManagerPageId.Settings);
+        TurnToPage((ManagerPageId)page);
+        return true;
     }
 
     public void SelectPage(ManagerPageId pageId)
@@ -136,13 +122,7 @@ internal sealed class ManagerForm : Form
             foreach (var cached in _pages.Values) cached.Visible = ReferenceEquals(cached, page);
             page.BringToFront();
             _selectedPage = pageId;
-            foreach (var pair in _navigation)
-            {
-                pair.Value.DefaultBack = pair.Key == pageId ? UiTheme.DeskPaper : UiTheme.DeskEdge;
-                pair.Value.DefaultBorderColor = pair.Key == pageId ? UiTheme.Border : Color.Transparent;
-                pair.Value.ForeColor = pair.Key == pageId ? UiTheme.NavInk : UiTheme.Ink;
-                pair.Value.AccessibleDescription = pair.Key == pageId ? "当前页面" : string.Empty;
-            }
+            _book.ShowPage(pageId);
             page.RefreshFromHost();
         }
         finally { _pageHost.ResumeLayout(true); }

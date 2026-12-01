@@ -7,29 +7,40 @@ namespace YimyWalk.App.UI.Pages;
 internal sealed class SettingsPage : ManagerPage
 {
     private readonly AntdUI.InputNumber _scale = UiTheme.CreateInputNumber(0.1m, 8m, 0.1m, 1, 120);
-    private readonly AntdUI.Select _display = UiTheme.CreateSelect(300);
+    private readonly AntdUI.Select _display = UiTheme.CreateSelect(218);
     private readonly AntdUI.Switch _landing = UiTheme.CreateSwitch();
     private readonly Label _status = UiTheme.CreateMutedLabel();
     private readonly Label _diagnostic = UiTheme.CreateMutedLabel();
     private readonly AntdUI.Button _retry = UiTheme.CreateButton("重试保存");
     private bool _syncing;
 
-    public SettingsPage(AppHost host) : base(host)
+    public SettingsPage(AppHost host) : base(host, ManagerPageId.Settings)
     {
         var layout = CreateRootLayout();
         AddHeading(layout, "设置");
-        var display = new SettingRows(320);
+        var display = new SettingRows(228);
         display.Add("桌宠缩放", "范围 0.1–8.0，修改后立即生效。", _scale);
         display.Add("默认显示器", "用于放置新创建的桌宠。", _display);
         display.Add("窗口顶部落脚", "允许桌宠停在可见窗口的上边缘。", _landing);
-        AddRow(layout, display);
+        var note = UiLayout.Stack();
+        AddRow(note, display);
         _status.Margin = new Padding(0, 20, 0, 6);
-        AddRow(layout, _status); AddRow(layout, _diagnostic); AddRow(layout, _retry);
-        layout.SizeChanged += (_, _) =>
+        AddRow(note, _status); AddRow(note, _diagnostic); AddRow(note, _retry);
+        note.SizeChanged += (_, _) =>
         {
-            var width = Math.Max(1, layout.ClientSize.Width - 8);
+            var width = Math.Max(1, note.ClientSize.Width - 8);
             _status.MaximumSize = new Size(width, 0); _diagnostic.MaximumSize = new Size(width, 0);
         };
+        var spread = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+        };
+        spread.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 73));
+        spread.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 27));
+        spread.Controls.Add(new JournalNote(note, Color.FromArgb(254, 255, 253), Color.FromArgb(145, 203, 210), -6), 0, 0);
+        spread.Controls.Add(new SettingsSketch(), 1, 0);
+        AddRow(layout, spread);
         _retry.Click += (_, _) => Host.RetrySettingsSave();
         _scale.ValueChanged += (_, _) => { if (!_syncing) Host.GlobalScale = (float)_scale.Value; };
         _display.SelectedIndexChanged += (_, _) =>
@@ -37,6 +48,45 @@ internal sealed class SettingsPage : ManagerPage
             if (!_syncing && _display.SelectedValue is DisplayChoice choice) Host.SetPreferredDisplay(choice.Id);
         };
         _landing.CheckedChanged += (_, _) => { if (!_syncing) Host.WindowLandingEnabled = _landing.Checked; };
+    }
+
+    private sealed class SettingsSketch : Panel
+    {
+        internal SettingsSketch()
+        {
+            Dock = DockStyle.Top;
+            Height = LogicalToDeviceUnits(235);
+            Margin = new Padding(19, 37, 0, 0);
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            if (Width < 40 || Height < 50) return;
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var s = DeviceDpi / 96f;
+            using var graph = new Pen(Color.FromArgb(159, 204, 210), s);
+            using var ink = new Pen(Color.FromArgb(96, 151, 162), 2 * s)
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round
+            };
+            for (var x = 8 * s; x < Width; x += 12 * s)
+                g.DrawLine(graph, x, 0, x, Height - 6 * s);
+            for (var y = 5 * s; y < Height; y += 12 * s)
+                g.DrawLine(graph, 0, y, Width - 4 * s, y);
+            var monitor = new RectangleF(Width * .15f, Height * .22f, Width * .7f, Height * .42f);
+            using var face = UiMotifs.Round(monitor, 8 * s);
+            using var wash = new SolidBrush(Color.FromArgb(241, 250, 251));
+            g.FillPath(wash, face);
+            g.DrawPath(ink, face);
+            g.DrawLine(ink, Width * .5f, monitor.Bottom, Width * .5f, monitor.Bottom + 16 * s);
+            g.DrawLine(ink, Width * .32f, monitor.Bottom + 17 * s, Width * .68f, monitor.Bottom + 17 * s);
+            var paw = Math.Min(monitor.Width * .40f, monitor.Height * .72f);
+            UiMotifs.Paw(g, new RectangleF((Width - paw) / 2, monitor.Y + (monitor.Height - paw) / 2, paw, paw), graph.Color);
+        }
     }
     public override string PageTitle => "设置";
     public override void RefreshFromHost()

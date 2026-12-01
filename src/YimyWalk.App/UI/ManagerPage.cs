@@ -14,13 +14,17 @@ internal enum ManagerPageId
 
 internal abstract class ManagerPage : UserControl
 {
-    protected ManagerPage(AppHost host)
+    private readonly ManagerPageId _pageId;
+
+    protected ManagerPage(AppHost host, ManagerPageId pageId)
     {
         Host = host;
+        _pageId = pageId;
         UiTheme.StylePage(this);
+        BackColor = JournalStyle.For(pageId).Paper;
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        Padding = new Padding(28, 24, 28, 24);
+        Padding = new Padding(25, 18, 25, 18);
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         TabStop = true;
     }
@@ -46,7 +50,7 @@ internal abstract class ManagerPage : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, 20),
+            Margin = new Padding(0, 0, 0, 17),
             MinimumSize = Size.Empty
         };
         var titleLabel = new Label
@@ -55,7 +59,7 @@ internal abstract class ManagerPage : UserControl
             AutoSize = true,
             Font = UiTheme.TitleFont,
             BackColor = Color.Transparent,
-            ForeColor = UiTheme.Ink,
+            ForeColor = JournalStyle.For(_pageId).Ink,
             Location = new Point(0, 0)
         };
         var subtitleLabel = new Label
@@ -71,15 +75,21 @@ internal abstract class ManagerPage : UserControl
         var titleHeight = titleLabel.GetPreferredSize(Size.Empty).Height;
         subtitleLabel.Location = new Point(2, titleHeight + UiTheme.Space8);
         var subtitleHeight = subtitleLabel.GetPreferredSize(new Size(760, 0)).Height;
-        heading.MinimumSize = new Size(0, string.IsNullOrWhiteSpace(subtitle) ? titleHeight + UiTheme.Space8 : subtitleLabel.Top + subtitleHeight + UiTheme.Space8);
+        var minimum = Math.Max(LogicalToDeviceUnits(52), titleHeight + UiTheme.Space8);
+        heading.MinimumSize = new Size(0, string.IsNullOrWhiteSpace(subtitle) ? minimum : Math.Max(minimum, subtitleLabel.Top + subtitleHeight + UiTheme.Space8));
         if (!string.IsNullOrWhiteSpace(subtitle)) heading.Controls.Add(subtitleLabel);
         else subtitleLabel.Dispose();
         heading.Controls.Add(titleLabel);
         heading.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var size = 20 * heading.DeviceDpi / 96f;
-            UiMotifs.Paw(e.Graphics, new RectangleF(titleLabel.Right + size / 2, titleLabel.Top + (titleLabel.Height - size) / 2, size, size), UiTheme.Coral);
+            var size = 38 * heading.DeviceDpi / 96f;
+            JournalDecor.Sticker(e.Graphics, _pageId, new RectangleF(titleLabel.Right + size / 3, 0, size, size));
+            using var rule = new Pen(JournalStyle.For(_pageId).Bookmark, 1.5f)
+            {
+                DashStyle = System.Drawing.Drawing2D.DashStyle.Dot
+            };
+            e.Graphics.DrawLine(rule, 0, heading.Height - 2, heading.Width, heading.Height - 2);
         };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(heading, 0, layout.RowCount++);

@@ -128,8 +128,8 @@ graph TD
 | `Windows/BubbleWindow.cs` | 咿米逐像素 Alpha 气泡窗口：整窗穿透 / 不激活，跟随宠物与 DPI，钳制到所在屏工作区 |
 | `Windows/FoodWindow.cs` | 20×20 无激活且整窗输入透明的食物窗口，金色圆点随消耗缩放 |
 | `Windows/NativeMethods.cs` | **唯一 Win32 P/Invoke 集中地** |
-| `UI/ManagerForm.cs` | 管理器外壳：底部五页导航、自定义标题栏、页面缓存、可见时 200 ms 刷新；普通关闭隐藏回托盘 |
-| `UI/ManagerPage.cs` | 页面基类与标题布局辅助、标题狗爪点缀；说明文字可省略，不保留空白高度 |
+| `UI/ManagerForm.cs` | 管理器外壳：书签与键盘翻页、自定义标题栏、页面缓存、可见时 200 ms 刷新；普通关闭隐藏回托盘 |
+| `UI/ManagerPage.cs` | 页面基类、标题、可选说明与页签对应贴纸 |
 | `UI/UiTheme.cs` | 颜色/字体/间距常量 + AntdUI 控件工厂 |
 | `UI/Controls/UiCard.cs` / `UiMotifs.cs` | 欢迎区 / 操作区 / 列表详情圆角面板、可选装饰边、狗爪几何与内置 SVG 图标；布局 Padding 与绘制分开 |
 | `UI/Controls/ThemedListView.cs` | 统一列表配置与比例列宽，自绘表头 / 选中行；资源由控件释放 |
@@ -141,7 +141,9 @@ graph TD
 | `UI/PetListProjection.cs` | 以 `Guid` 为主键的行模型与选中态投影 |
 | `UI/InstanceSettingState.cs` | 生成走动 / 气泡的全局开关状态及暂停提示；数值设置不重复显示来源与数值 |
 | `UI/Controls/CharacterFramePreview.cs` | 单帧 idle(index 0) 静态预览（按原分辨率取帧 + NearestNeighbor） |
-| `UI/Controls/CharacterPostcard.cs` | 首页明信片、角色背光、邮戳和票根分界 |
+| `UI/Controls/JournalBook.cs` / `JournalTurn.cs` | 手账装订、书签、页面容器与折页动画 |
+| `UI/Controls/JournalStyle.cs` / `JournalNote.cs` | 页色、贴纸、胶带和便签 |
+| `UI/Controls/CharacterPostcard.cs` | 贴纸照片、蝴蝶结、邮戳和票根齿孔 |
 | `UI/Controls/PetContextMenu.cs` | 桌宠脚下的透明工具栏，右键切换显隐，随实例移动 |
 | `UI/Pages/OverviewPage.cs` | 桌面：角色原帧预览、票根创建与全局操作菜单 |
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |

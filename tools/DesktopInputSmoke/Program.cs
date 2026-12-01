@@ -61,6 +61,18 @@ try
     Require(Property(shellManager, "SelectedPage").ToString() == "Overview", "manager starts on overview");
     Invoke(hostType, host, "ShowManager");
     VerifyManagerFrameInput(shellManager);
+    var rolesBookmark = Descendants(shellManager).Single(control => control.Name == "CharactersBookmark");
+    ClickSceneControl(rolesBookmark);
+    Require(Property(shellManager, "SelectedPage").ToString() == "Characters"
+        && rolesBookmark.AccessibleDescription == "当前页", "actual bookmark click turns to the role album");
+    Pump(250);
+    SendKeys.SendWait("^{PGUP}");
+    WaitUntil(() => Property(shellManager, "SelectedPage").ToString() == "Pets", 800, "Ctrl+PageUp turns back one sheet");
+    Pump(250);
+    ClickSceneControl(Descendants(shellManager).Single(control => control.Name == "OverviewBookmark"));
+    Pump(260);
+    Require(Property(shellManager, "SelectedPage").ToString() == "Overview", "overview bookmark returns to the creation ticket");
+    Console.WriteLine("MANAGER JOURNAL_BOOKMARKS_AND_KEYBOARD=PASS");
     var captionClose = Descendants(shellManager).OfType<Button>().Single(button => button.Name == "收起到托盘");
     var captionClosePoint = captionClose.PointToScreen(new Point(captionClose.Width / 2, captionClose.Height / 2));
     Native.SetCursorPos(captionClosePoint.X, captionClosePoint.Y);

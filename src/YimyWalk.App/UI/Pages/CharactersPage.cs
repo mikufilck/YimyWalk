@@ -14,9 +14,9 @@ internal sealed class CharactersPage : ManagerPage
     private readonly AntdUI.Button _setDefault = UiTheme.CreateButton("设为默认角色", primary: true);
     private bool _synchronizing;
 
-    public CharactersPage(AppHost host) : base(host)
+    public CharactersPage(AppHost host) : base(host, ManagerPageId.Characters)
     {
-        _preview = new CharacterFramePreview(host.SurfaceCache) { Dock = DockStyle.Fill, MinimumSize = new Size(220, 220) };
+        _preview = new CharacterFramePreview(host.SurfaceCache) { Dock = DockStyle.Fill, MinimumSize = new Size(220, 220), BackColor = Color.Transparent };
         _characters.SetColumns(("名称", .4f), ("角色 ID", .4f), ("默认", .2f));
 
         var layout = CreateRootLayout();
@@ -26,11 +26,16 @@ internal sealed class CharactersPage : ManagerPage
         heading.SizeChanged += (_, _) => _refresh.Location = new Point(Math.Max(0, heading.Width - _refresh.Width), Math.Max(0, (heading.Height - _refresh.Height) / 2));
 
         var listCard = UiTheme.CreateCard();
+        listCard.SurfaceColor = Color.FromArgb(235, 220, 247);
+        _characters.HeaderColor = Color.FromArgb(226, 209, 243);
+        _characters.SelectionColor = Color.FromArgb(243, 234, 254);
         listCard.Controls.Add(_characters);
 
         var detailCard = UiTheme.CreateCard();
+        detailCard.SurfaceColor = Color.FromArgb(255, 252, 248);
         detailCard.AutoScroll = true;
         var details = UiLayout.Stack();
+        details.BackColor = detailCard.SurfaceColor;
         var actions = UiLayout.Flow();
         _refresh.Click += (_, _) => ReloadCharacters();
         _setDefault.Click += (_, _) =>
@@ -42,9 +47,9 @@ internal sealed class CharactersPage : ManagerPage
             ShowSelectedRole();
         };
         actions.Controls.Add(_setDefault);
-        var previewRow = new Panel { Dock = DockStyle.Top, Height = LogicalToDeviceUnits(240), Padding = new Padding(0, UiTheme.Space16, 0, UiTheme.Space16) };
+        var previewRow = new AlbumPhoto();
         previewRow.Controls.Add(_preview);
-        _roleName.Font = UiTheme.SectionFont;
+        _roleName.Font = UiTheme.TitleFont;
         UiLayout.AddRow(details, _roleName);
         UiLayout.AddRow(details, _roleId);
         UiLayout.AddRow(details, previewRow);
@@ -63,6 +68,40 @@ internal sealed class CharactersPage : ManagerPage
             if (_synchronizing) return;
             ShowSelectedRole();
         };
+    }
+
+    private sealed class AlbumPhoto : Panel
+    {
+        internal AlbumPhoto()
+        {
+            Height = LogicalToDeviceUnits(274);
+            Padding = new Padding(12, 9, 12, 12);
+            Margin = new Padding(0, 10, 0, 10);
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            var s = DeviceDpi / 96f;
+            var bounds = RectangleF.Inflate(ClientRectangle, -3 * s, -3 * s);
+            if (bounds.Width < 24 * s || bounds.Height < 24 * s) return;
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var wash = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, Color.FromArgb(238, 226, 250), Color.FromArgb(252, 229, 235), 45f);
+            using var frame = new Pen(Color.FromArgb(153, 112, 179), 1.2f * s);
+            g.FillRectangle(wash, bounds);
+            g.DrawRectangle(frame, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            using var corners = new SolidBrush(Color.FromArgb(172, 132, 191));
+            var tip = 18 * s;
+            foreach (var (x, y, dx, dy) in new[]
+            {
+                (bounds.Left, bounds.Top, tip, tip), (bounds.Right, bounds.Top, -tip, tip),
+                (bounds.Left, bounds.Bottom, tip, -tip), (bounds.Right, bounds.Bottom, -tip, -tip)
+            })
+                g.FillPolygon(corners, new[] { new PointF(x, y), new PointF(x + dx, y), new PointF(x, y + dy) });
+        }
     }
 
     public override string PageTitle => "角色";

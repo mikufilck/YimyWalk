@@ -33,7 +33,7 @@ internal sealed class PetsPage : ManagerPage
     private bool _syncing;
     private bool _bindingList;
 
-    public PetsPage(AppHost host) : base(host)
+    public PetsPage(AppHost host) : base(host, ManagerPageId.Pets)
     {
         _preview = new CharacterFramePreview(host.SurfaceCache) { Dock = DockStyle.Fill };
         _list.SetColumns(("编号", .36f), ("角色", .4f), ("状态", .24f));
@@ -42,6 +42,9 @@ internal sealed class PetsPage : ManagerPage
         var layout = CreateRootLayout();
         AddHeading(layout, "桌宠");
         var listCard = UiTheme.CreateCard();
+        listCard.SurfaceColor = Color.FromArgb(255, 234, 227);
+        _list.HeaderColor = Color.FromArgb(253, 220, 212);
+        _list.SelectionColor = Color.FromArgb(255, 233, 227);
         listCard.Controls.Add(_list); listCard.Controls.Add(_empty);
         _empty.Dock = DockStyle.Bottom;
         UiLayout.ListDetail(layout, listCard, BuildDetailPanel());
@@ -100,6 +103,7 @@ internal sealed class PetsPage : ManagerPage
     private UiCard BuildDetailPanel()
     {
         var panel = UiTheme.CreateCard();
+        panel.SurfaceColor = Color.FromArgb(255, 253, 249);
         var content = UiLayout.Stack();
         var summary = new TableLayoutPanel
         {

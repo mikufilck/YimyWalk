@@ -24,7 +24,6 @@ internal static class UiTheme
     public static readonly Color Preview = Color.FromArgb(255, 245, 249);
     public static readonly Color Danger = Color.FromArgb(164, 66, 85);
     public static readonly Color DeskPaper = Color.FromArgb(255, 252, 245);
-    public static readonly Color DeskEdge = Color.FromArgb(242, 234, 248);
 
     private static readonly string UiFont = FontFamily.Families.Any(f => f.Name.Equals("Microsoft YaHei UI", StringComparison.OrdinalIgnoreCase))
         ? "Microsoft YaHei UI" : "Segoe UI";
@@ -63,26 +62,6 @@ internal static class UiTheme
             Padding = Padding.Empty,
             Radius = 14,
             Margin = new Padding(0, 0, 10, 10),
-            TabStop = true
-        };
-
-    public static AntdUI.Button CreateNavButton(string text)
-        => new()
-        {
-            Text = text,
-            TextAlign = ContentAlignment.MiddleCenter,
-            AutoSize = false,
-            Height = 48,
-            WaveSize = 0,
-            Dock = DockStyle.Fill,
-            Type = AntdUI.TTypeMini.Default,
-            DefaultBack = Sidebar,
-            DefaultBorderColor = Color.Transparent,
-            ForeColor = Ink,
-            Font = NavFont,
-            Padding = Padding.Empty,
-            Radius = 16,
-            Margin = Padding.Empty,
             TabStop = true
         };
 

@@ -68,10 +68,18 @@ internal static class Program
                 var output = outputFlag >= 0 ? Path.GetFullPath(args[outputFlag + 1])
                     : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../artifacts/ui-review"));
                 Directory.CreateDirectory(output);
-                void Capture(string name)
+                void Capture(string name, Control? overlay = null)
                 {
                     using var shot = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
-                    manager.DrawToBitmap(shot, manager.ClientRectangle);
+                    if (overlay is not null)
+                    {
+                        using var layer = new Bitmap(overlay.Width, overlay.Height);
+                        overlay.DrawToBitmap(layer, overlay.ClientRectangle);
+                        manager.DrawToBitmap(shot, manager.ClientRectangle);
+                        using var graphics = Graphics.FromImage(shot);
+                        graphics.DrawImageUnscaled(layer, manager.PointToClient(overlay.PointToScreen(Point.Empty)));
+                    }
+                    else manager.DrawToBitmap(shot, manager.ClientRectangle);
                     shot.Save(Path.Combine(output, name + ".png"));
                 }
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
@@ -95,12 +103,26 @@ internal static class Program
                     }
                 }
                 var initialSize = manager.ClientSize;
-                manager.Size = manager.MinimumSize;
                 Page("Overview");
-                Capture("overview-minimum");
+                var albumTab = Descendants(manager).OfType<Button>().Single(button => button.Name == "CharactersBookmark");
+                albumTab.PerformClick();
+                Pump(90);
+                var turn = Descendants(manager).Single(control => control.GetType().Name == "JournalTurn");
+                if (SystemInformation.IsMenuAnimationEnabled)
+                {
+                    Require(turn.Visible, "journal plays an animated paper turn when animations are enabled");
+                    Capture("page-turn", turn);
+                    Console.WriteLine("JOURNAL TURN_MOTION=PASS");
+                }
+                else Console.WriteLine("JOURNAL TURN_MOTION=DISABLED_BY_WINDOWS");
+                Pump(260);
+                Require(!turn.Visible && Prop(manager, "SelectedPage").ToString() == "Characters"
+                    && albumTab.AccessibleDescription == "当前页", "bookmark turn settles on the active page");
+                manager.Size = manager.MinimumSize;
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
                 {
                     Page(pageName);
+                    Capture(pageName.ToLowerInvariant() + "-minimum");
                     AssertPageLayout(pageName);
                     Console.WriteLine($"RESPONSIVE {pageName} CLIENT={manager.ClientSize} PASS");
                 }
@@ -151,8 +173,9 @@ internal static class Program
             Console.WriteLine("OVERVIEW_CREATE quantity=10 chosen_role=PASS");
             foreach (var label in Descendants(manager).OfType<Label>().Where(label => label.Text.Contains("YimyWalk", StringComparison.Ordinal)))
                 Console.WriteLine($"LABEL text={label.Text} bounds={label.Bounds} parent={label.Parent?.GetType().Name} parentBounds={label.Parent?.Bounds} visible={label.Visible}");
-            var navigation = Descendants(manager).First(control => control.Name == "DeskNavigation");
-            Console.WriteLine($"DESK_NAV bounds={navigation.Bounds} client={navigation.ClientSize}");
+            AssertBrandLogo();
+            var bookmarks = Descendants(manager).Where(control => control.GetType().Name == "JournalBookmark").ToArray();
+            Require(bookmarks.Length == 5 && bookmarks.All(IsFullyVisible), "all five bookmarks remain inside the journal");
             manager.Close();
             Pump(40);
             Require(!manager.Visible && !manager.IsDisposed, "close hides manager to tray");
@@ -570,9 +593,9 @@ internal static class Program
             "sidebar footer no longer shows the tray instruction");
         var logo = Descendants(manager).SingleOrDefault(control => control.Name == "BrandLogo");
         Require(logo is PictureBox picture && picture.Image is not null,
-            "desk navigation brand logo has an embedded image");
+            "journal cover has an embedded logo");
         Require(logo!.Visible && logo.Parent is not null && logo.Parent.ClientRectangle.Contains(logo.Bounds),
-            "brand logo is fully inside the visible desk navigation");
+            "brand logo is fully inside the visible journal");
         Console.WriteLine($"BRAND_LOGO image=PASS bounds={logo.Bounds} parent={logo.Parent!.ClientSize}");
     }
     static void RunBubbleSkinRegression()
