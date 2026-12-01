@@ -151,6 +151,12 @@ internal sealed class ManagerForm : Form
         page.PerformLayout();
     }
 
+    internal void SelectPet(Guid id)
+    {
+        SelectPage(ManagerPageId.Pets);
+        ((PetsPage)_pages[ManagerPageId.Pets]).SelectPet(id);
+    }
+
     private ManagerPage CreatePage(ManagerPageId pageId)
         => pageId switch
         {

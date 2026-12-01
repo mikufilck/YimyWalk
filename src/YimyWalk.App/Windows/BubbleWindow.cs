@@ -17,7 +17,6 @@ internal sealed class BubbleWindow : Form
         AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        TopMost = true;
         Location = anchor;
         try { Rebuild(DeviceDpi, Screen.FromPoint(anchor).WorkingArea.Size); }
         catch { Dispose(); throw; }
@@ -48,11 +47,17 @@ internal sealed class BubbleWindow : Form
         base.WndProc(ref message);
     }
 
-    protected override void OnShown(EventArgs e)
+    internal void ShowPassive()
     {
-        base.OnShown(e);
+        var handle = Handle;
         Rebuild(DeviceDpi, Screen.FromRectangle(_petBounds ?? Bounds).WorkingArea.Size);
+        if (_petBounds is { } pet) PositionAbove(pet, DeviceDpi);
         Present();
+        // WinForms can promote TopMost while creating the handle. Set Z-order
+        // and visibility here together so neither operation activates the bubble.
+        const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE;
+        if (!NativeMethods.SetWindowPos(handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0, flags))
+            throw new System.ComponentModel.Win32Exception();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

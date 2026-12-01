@@ -42,6 +42,7 @@ var characterTemp = Path.Combine(Path.GetTempPath(), "YimyWalkDesktopInputSmoke-
 Directory.CreateDirectory(characterTemp);
 CopyCharacterFixture("slime", characterTemp);
 CopyCharacterFixture("cat", characterTemp);
+CopyCharacterFixture("咿米_Yimy", characterTemp);
 SetProperty(host, "CharacterRootOverride", characterTemp);
 var hostDisposed = false;
 var originalDialogueEnabled = true;
@@ -231,7 +232,7 @@ try
     Pump(80);
     Console.WriteLine($"DRAG DIAG state={State(instance)} capture={petForm.Capture} foreground={Native.GetForegroundWindow()} point={Cursor.Position} target={Native.WindowFromPoint(Cursor.Position)}");
     if (transparentRoutingVerified)
-        Require(string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "entity mouse down starts drag");
+        Require(petForm.Capture && State(instance) != "Dragged", "press captures without starting a drag");
     if (transparentRoutingVerified)
         Require(Native.GetForegroundWindow() == foregroundAtHit, "entity drag does not activate pet window");
     var dragPoint = new Point(opaqueScreen.X + 120, opaqueScreen.Y - 80);
@@ -239,6 +240,8 @@ try
     Native.MouseMove();
     Pump(80);
     var draggedFoot = Foot(instance);
+    if (transparentRoutingVerified)
+        Require(State(instance) == "Dragged", "crossing the drag threshold starts dragging");
     if (transparentRoutingVerified)
         Require(Math.Abs(draggedFoot.X - startFoot.X) > 20 || Math.Abs(draggedFoot.Y - startFoot.Y) > 20, "drag moves the entity");
     Native.MouseUp();
@@ -250,9 +253,13 @@ try
     surface = PrivateField(pet, "_surface");
     alpha = (byte[])Property(surface, "Alpha");
     opaque = FindPixel(alpha, petForm.Size, a => a >= 12);
-    Native.SetCursorPos(petForm.Left + opaque!.Value.X, petForm.Top + opaque.Value.Y);
+    var secondDragStart = new Point(petForm.Left + opaque!.Value.X, petForm.Top + opaque.Value.Y);
+    Native.SetCursorPos(secondDragStart.X, secondDragStart.Y);
     Native.MouseDown();
     Pump(50);
+    Native.SetCursorPos(secondDragStart.X + 25, secondDragStart.Y - 10);
+    Native.MouseMove();
+    Pump(40);
     if (transparentRoutingVerified)
         Require(string.Equals(State(instance), "Dragged", StringComparison.Ordinal), "second drag starts");
     Native.ReleaseCapture();
@@ -392,20 +399,71 @@ try
     Pump(50);
     Require(string.Equals(State(feedInstance), "Eat", StringComparison.Ordinal), "feed-all entry starts eating state");
     Console.WriteLine("MANAGER FEED_ALL=PASS");
-    WaitUntil(() => State(feedInstance) == "Idle", 5000, "pet is ready for individual actions");
-    var scenePreview = Descendants(overviewPage).Single(control => control.Name == "SceneRolePreview");
-    ClickSceneControl(scenePreview);
-    var individualFeed = ButtonControls(overviewPage).Single(button => button.Visible && button.Text == "喂食");
-    ClickSceneControl(individualFeed);
-    Require(State(feedInstance) == "Eat", "the scene feeds its existing desktop pet");
-    var individualWalk = ButtonControls(overviewPage).Single(button => button.Visible && button.Text == "停止走动");
-    ClickSceneControl(individualWalk);
-    Require(Property(Property(feedInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Disabled"
-        && !(bool)Property(host, "IsPaused"), "scene walking toggle applies to one pet");
-    ClickSceneControl(individualWalk);
-    Require(Property(Property(feedInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit",
-        "reenabling walking restores inheritance when the global default is enabled");
-    Console.WriteLine("MANAGER SCENE_PET_ACTIONS=PASS");
+    Invoke(hostType, host, "ClearPets");
+    manager.Hide();
+    probe.Activate();
+    SetProperty(host, "DefaultDialogueEnabled", false);
+    SetProperty(host, "DialogueEnabled", true);
+    var workArea = Screen.PrimaryScreen!.WorkingArea;
+    createFoodPet.Invoke(session, new object[] { "咿米_Yimy", new System.Numerics.Vector2(workArea.Left + workArea.Width * .50f, workArea.Bottom) });
+    createFoodPet.Invoke(session, new object[] { "cat", new System.Numerics.Vector2(workArea.Left + workArea.Width * .20f, workArea.Bottom) });
+    Pump(120);
+    var petsForMenu = ((System.Collections.IEnumerable)Property(windowsRegistry, "Windows")).Cast<Form>().ToArray();
+    var yimy = petsForMenu.Single(form => (string)Property(Property(Property(form, "Instance"), "Definition"), "Id") == "咿米_Yimy");
+    var yimyInstance = Property(yimy, "Instance");
+    var otherInstance = Property(petsForMenu.Single(form => form != yimy), "Instance");
+    var yimyId = (Guid)Property(yimyInstance, "InstanceId");
+    var yimyLines = new[] { "汪呜", "汪？", "遇见你是非常幸运的事情！" };
+    Native.SetCursorPos(probe.Left + 20, probe.Top + 20);
+    Native.MouseClick();
+    Pump(120);
+    var proofForeground = Native.GetForegroundWindow();
+    Require(proofForeground == probe.Handle, "the focus probe is active before clicking Yimy");
+    var priorLine = "";
+    for (var click = 0; click < 4; click++)
+    {
+        var clickPoint = OpaqueBodyPoint(yimy);
+        Native.SetCursorPos(clickPoint.X, clickPoint.Y);
+        Native.MouseClick();
+        Pump(90);
+        var bubbles = ((System.Collections.IEnumerable)Property(PrivateField(host, "_dialogue"), "Active")).Cast<object>().ToArray();
+        Require(bubbles.Length == 1 && (Guid)Property(bubbles[0], "PetId") == yimyId, "left click leaves a single bubble for the clicked pet");
+        var line = (string)Property(bubbles[0], "Text");
+        Require(yimyLines.Contains(line) && line != priorLine, "left click uses the configured lines without repeating the current bubble");
+        priorLine = line;
+        var foreground = Native.GetForegroundWindow();
+        var liveBubble = ((System.Collections.IDictionary)PrivateField(host, "_bubbleWindows")).Values.Cast<Form>().Single();
+        Console.WriteLine($"PET CLICK {click + 1} STATE={State(yimyInstance)} FOREGROUND={Native.Describe(foreground)} PROBE={proofForeground} PET={yimy.Handle} BUBBLE={liveBubble.Handle}");
+        Require(State(yimyInstance) != "Dragged" && Native.GetForegroundWindow() == proofForeground,
+            "ordinary click preserves physics and foreground focus");
+    }
+    Console.WriteLine("PET LEFT_CLICK_YIMY_RANDOM_NO_DRAG_NO_ACTIVATE=PASS");
+
+    var petContext = OpenPetMenu(yimy, host);
+    Require(petContext.Items.OfType<ToolStripLabel>().Single().Text == "咿米", "right click opens the clicked pet's menu");
+    if (args.Length == 2 && args[0] == "--output")
+    {
+        Directory.CreateDirectory(args[1]);
+        using var menuImage = new Bitmap(petContext.Width, petContext.Height);
+        using var graphics = Graphics.FromImage(menuImage);
+        graphics.CopyFromScreen(petContext.PointToScreen(Point.Empty), Point.Empty, menuImage.Size);
+        menuImage.Save(Path.Combine(args[1], "pet-menu.png"));
+    }
+    ClickMenuEntry(petContext, "停止走动");
+    Require(Property(Property(yimyInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Disabled"
+        && Property(Property(otherInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit"
+        && !(bool)Property(host, "IsPaused"), "right-click command applies to the clicked pet only");
+    petContext = OpenPetMenu(yimy, host);
+    ClickMenuEntry(petContext, "允许走动");
+    Require(Property(Property(yimyInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit",
+        "reenabling walking restores inheritance");
+    petContext = OpenPetMenu(yimy, host);
+    ClickMenuEntry(petContext, "管理这只桌宠");
+    Require(manager.Visible && Property(manager, "SelectedPage").ToString() == "Pets", "manage action opens pet details");
+    var activeList = Descendants(manager).OfType<ListView>().Single(list => list.Visible);
+    Require(activeList.SelectedItems[0].Tag is Guid selectedYimy && selectedYimy == yimyId, "manage action selects the clicked pet");
+    Console.WriteLine("PET RIGHT_CLICK_MENU_TARGET_AND_NAVIGATION=PASS");
+    SetProperty(host, "DefaultDialogueEnabled", true);
     Invoke(hostType, host, "ClearPets");
     Pump(50);
     manager.Close();
@@ -429,6 +487,10 @@ try
     }
     hostType.GetProperty("ExternalEventsEnabled")!.SetValue(host, false);
     Console.WriteLine("EXTERNAL_EVENT PROCESS_TRANSITION=PASS");
+    Native.SetCursorPos(probe.Left + 20, probe.Top + 20);
+    Native.MouseClick();
+    Pump(100);
+    Require(Native.GetForegroundWindow() == probe.Handle, "desktop probe regains focus after the external process closes");
     Invoke(hostType, host, "CreateMany", "cat", 1);
     Pump(100);
     var menuPet = First(Property(windowsRegistry, "Windows"));
@@ -686,9 +748,20 @@ static void ClickMenuEntry(ContextMenuStrip menu, string text)
 {
     var item = menu.Items.Cast<ToolStripItem>().Single(candidate => candidate.Text == text);
     var point = menu.PointToScreen(new Point(item.Bounds.Left + item.Bounds.Width / 2, item.Bounds.Top + item.Bounds.Height / 2));
-    Native.SetCursorPos(point.X, point.Y);
-    Native.MouseClick();
-    Pump(100);
+    var clicked = false;
+    EventHandler observe = (_, _) => clicked = true;
+    item.Click += observe;
+    try
+    {
+        Native.SetCursorPos(point.X, point.Y);
+        Pump(40);
+        var target = Native.Describe(Native.WindowFromPoint(point));
+        var menuWindow = Native.Describe(menu.Handle);
+        Native.MouseClick();
+        Pump(100);
+        Require(clicked, $"menu item receives real click: {text}, point={point}, hit={target}, menu={menuWindow}");
+    }
+    finally { item.Click -= observe; }
 }
 
 static void ClickSceneControl(Control control)
@@ -697,6 +770,25 @@ static void ClickSceneControl(Control control)
     Native.SetCursorPos(point.X, point.Y);
     Native.MouseClick();
     Pump(100);
+}
+
+static Point OpaqueBodyPoint(Form pet)
+{
+    var alpha = (byte[])Property(PrivateField(pet, "_surface"), "Alpha");
+    var center = new Point(pet.Width / 2, pet.Height / 2);
+    if (alpha[center.Y * pet.Width + center.X] >= 12) return pet.PointToScreen(center);
+    return pet.PointToScreen(FindPixel(alpha, pet.Size, a => a >= 12)!.Value);
+}
+
+static ContextMenuStrip OpenPetMenu(Form pet, object host)
+{
+    var point = OpaqueBodyPoint(pet);
+    Native.SetCursorPos(point.X, point.Y);
+    Native.MouseRightClick();
+    Pump(110);
+    var menu = PrivateField(host, "_petMenu") as ContextMenuStrip;
+    Require(menu is { Visible: true }, "right click on opaque sprite opens its context menu");
+    return menu!;
 }
 
 static IEnumerable<Control> Descendants(Control root)
@@ -770,6 +862,11 @@ static class Native
     public static void MouseUp() => mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
     public static void MouseMove() => mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, UIntPtr.Zero);
     public static void MouseClick() { MouseDown(); MouseUp(); }
+    public static void MouseRightClick()
+    {
+        mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero);
+    }
     public static string Describe(IntPtr hwnd)
     {
         var klass = new StringBuilder(256);

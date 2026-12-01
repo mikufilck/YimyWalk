@@ -18,8 +18,11 @@ internal static class NativeMethods
     public const int HTTRANSPARENT = -1;
     public const int HTCLIENT = 1;
     public const int SWP_NOSIZE = 0x0001;
+    public const int SWP_NOMOVE = 0x0002;
     public const int SWP_NOZORDER = 0x0004;
     public const int SWP_NOACTIVATE = 0x0010;
+    public const int SWP_SHOWWINDOW = 0x0040;
+    public static readonly IntPtr HWND_TOPMOST = new(-1);
     public const int ULW_ALPHA = 0x00000002;
     public const byte AC_SRC_OVER = 0x00;
     public const byte AC_SRC_ALPHA = 0x01;

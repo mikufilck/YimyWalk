@@ -46,9 +46,34 @@ public sealed class DialogueScheduler
         _nextLine.TryGetValue(pet.InstanceId, out var lineIndex);
         var text = lines[lineIndex % lines.Count];
         _nextLine[pet.InstanceId] = lineIndex + 1;
-        var bubble = new DialogueBubble(Guid.NewGuid(), pet.InstanceId, text, nowSeconds, nowSeconds + _lifetimeSeconds);
+        return Publish(pet.InstanceId, text, nowSeconds);
+    }
+
+    /// <summary>Direct input can replace the same pet's speech without waiting for the automatic cooldown.</summary>
+    public DialoguePublishResult TryPublishClick(PetInstance pet, double nowSeconds, IRandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(pet);
+        ArgumentNullException.ThrowIfNull(random);
+        if (!double.IsFinite(nowSeconds) || nowSeconds < 0 || _maxVisible == 0)
+            return DialoguePublishResult.Rejected;
+        Advance(nowSeconds);
+
+        var previous = _active.LastOrDefault(bubble => bubble.PetId == pet.InstanceId);
+        var lines = pet.Definition.Dialogue.Get("clicked");
+        if (lines.Count == 0) return DialoguePublishResult.Rejected;
+        var choices = previous is null ? lines : lines.Where(line => line != previous.Text).ToArray();
+        if (choices.Count == 0) choices = lines;
+        var text = choices[random.Next(0, choices.Count)];
+        _active.RemoveAll(bubble => bubble.PetId == pet.InstanceId);
+        if (_active.Count >= _maxVisible) _active.RemoveAt(0);
+        return Publish(pet.InstanceId, text, nowSeconds);
+    }
+
+    private DialoguePublishResult Publish(Guid petId, string text, double nowSeconds)
+    {
+        var bubble = new DialogueBubble(Guid.NewGuid(), petId, text, nowSeconds, nowSeconds + _lifetimeSeconds);
         _active.Add(bubble);
-        _lastPublished[pet.InstanceId] = nowSeconds;
+        _lastPublished[petId] = nowSeconds;
         return new DialoguePublishResult(true, bubble);
     }
 

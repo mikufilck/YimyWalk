@@ -2,6 +2,7 @@ using YimyWalk.App.Rendering;
 using YimyWalk.App.Settings;
 using YimyWalk.App.Startup;
 using YimyWalk.App.UI;
+using YimyWalk.App.UI.Controls;
 using YimyWalk.App.Windows;
 using YimyWalk.Core.Characters;
 using YimyWalk.Core.Display;
@@ -28,6 +29,8 @@ internal sealed class AppHost : ApplicationContext
     private readonly ManagerForm _manager;
     private readonly TrayIconHost _tray;
     private readonly DialogueScheduler _dialogue = new();
+    private readonly IRandomSource _speechRandom = new SystemRandomSource();
+    private PetContextMenu? _petMenu;
     private readonly Dictionary<Guid, BubbleWindow> _bubbleWindows = new();
     private readonly VirtualFoodSystem _virtualFood;
     private readonly Dictionary<Guid, FoodWindow> _foodWindows = new();
@@ -469,6 +472,7 @@ internal sealed class AppHost : ApplicationContext
 
     public void SetPetsVisible(bool visible)
     {
+        if (!visible && _petMenu is { Visible: true } menu) menu.Close();
         foreach (var window in _windows.Windows)
             window.SetVisibleWithoutActivation(visible);
     }
@@ -527,11 +531,7 @@ internal sealed class AppHost : ApplicationContext
             _nextForegroundCheckSeconds = now + 0.5;
             PollForegroundApplication();
         }
-        foreach (var expired in _bubbleWindows.Keys.Where(id => !_dialogue.Active.Any(bubble => bubble.Id == id)).ToArray())
-        {
-            _bubbleWindows[expired].Dispose();
-            _bubbleWindows.Remove(expired);
-        }
+        PruneBubbleWindows();
         foreach (var window in _windows.Windows)
             RenderSafely(window, window.RefreshFrame);
         foreach (var bubble in _dialogue.Active)
@@ -544,6 +544,7 @@ internal sealed class AppHost : ApplicationContext
     {
         var window = new PetWindow(instance, _session, _surfaceCache, _settings.Scale, _clock);
         window.Interaction += group => PublishDialogue(instance, group);
+        window.ContextRequested += point => (_petMenu ??= new PetContextMenu(this)).OpenFor(instance, point);
         _windows.Add(window);
         try { PublishDialogue(instance, "created"); }
         catch { _windows.Remove(instance.InstanceId); _dialogue.RemovePet(instance.InstanceId); throw; }
@@ -551,27 +552,44 @@ internal sealed class AppHost : ApplicationContext
 
     private void OnInstanceRemoved(PetInstance instance)
     {
+        _petMenu?.CloseFor(instance.InstanceId);
         _windows.Remove(instance.InstanceId);
         _dialogue.RemovePet(instance.InstanceId);
-        foreach (var bubbleId in _bubbleWindows.Where(pair => pair.Value is not null && _dialogue.Active.All(bubble => bubble.Id != pair.Key)).Select(pair => pair.Key).ToArray())
+        PruneBubbleWindows();
+        _batch.NotifyRemoved();
+    }
+
+    private void PruneBubbleWindows()
+    {
+        foreach (var bubbleId in _bubbleWindows.Keys.Where(id => !_dialogue.Active.Any(bubble => bubble.Id == id)).ToArray())
         {
             _bubbleWindows[bubbleId].Dispose();
             _bubbleWindows.Remove(bubbleId);
         }
-        _batch.NotifyRemoved();
+    }
+
+    internal void ShowPetDetails(Guid id)
+    {
+        if (FindPet(id) is null) return;
+        ShowManager();
+        _manager.SelectPet(id);
     }
 
     private void PublishDialogue(PetInstance instance, string group)
     {
         if (!DialogueEnabled) return;
-        if (!instance.BehaviorOverrides.ResolveDialogueEnabled(DefaultDialogueEnabled)) return;
-        var result = _dialogue.TryPublish(instance, group, _dialogueClock);
+        var isClick = group == "clicked";
+        if (!isClick && !instance.BehaviorOverrides.ResolveDialogueEnabled(DefaultDialogueEnabled)) return;
+        if (!_windows.TryGet(instance.InstanceId, out var petWindow) || petWindow is null || !petWindow.Visible) return;
+        var result = isClick
+            ? _dialogue.TryPublishClick(instance, _dialogueClock, _speechRandom)
+            : _dialogue.TryPublish(instance, group, _dialogueClock);
         if (!result.Accepted || result.Bubble is not { } bubble) return;
-        if (!_windows.TryGet(instance.InstanceId, out var petWindow) || petWindow is null) return;
+        if (isClick) PruneBubbleWindows();
         var bubbleWindow = new BubbleWindow(bubble.Text, petWindow.Location);
         _bubbleWindows[bubble.Id] = bubbleWindow;
         bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi);
-        bubbleWindow.Show();
+        bubbleWindow.ShowPassive();
     }
 
     private void ClearDialogues()
@@ -596,6 +614,7 @@ internal sealed class AppHost : ApplicationContext
     private bool IsHostWindow(IntPtr handle)
     {
         if (_manager.IsHandleCreated && _manager.Handle == handle) return true;
+        if (_petMenu is { IsHandleCreated: true } menu && menu.Handle == handle) return true;
         if (_bubbleWindows.Values.Any(window => window.IsHandleCreated && window.Handle == handle)) return true;
         if (_foodWindows.Values.Any(window => window.IsHandleCreated && window.Handle == handle)) return true;
         return _windows.Windows.Any(window => window.IsHandleCreated && window.Handle == handle);
@@ -697,6 +716,8 @@ internal sealed class AppHost : ApplicationContext
             _batch.Dispose();
             ClearDialogues();
             ClearVirtualFood();
+            _petMenu?.Dispose();
+            _petMenu = null;
             _tray.Dispose();
             _manager.Dispose();
             _session.Dispose();

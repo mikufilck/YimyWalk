@@ -1,3 +1,16 @@
+# 2026-12-01 桌宠点击、右键菜单与咿米明信片
+
+基线为 `190d4f1`。用户要求单只互动从首页移到实际桌宠上。首页改用明信片构图，以作者手绘原帧、狗爪邮戳和带齿孔的创建票根呈现。设计来源见 [UI_DESIGN](UI_DESIGN.md)。
+
+- ① 代码已实现。鼠标移动超过 Windows 拖拽阈值才进入拖拽。咿米两套角色的轻点台词为「汪呜」「汪？」「遇见你是非常幸运的事情！」。有其他选项时跳过当前气泡的台词。右键绑定被点中的实例，提供喂食、走动开关、详情与移除。票根可在创建前切换角色与数量，导航和欢迎语保留。
+- ② 构建通过。本地 SDK 8.0.426，Release App 和两个桌面工具构建通过。临时目录的 Windows x64 自包含包通过校验，输出 `PACKAGE PASS VERSION=0.3.2 FILES=17 CHECKSUMS=16`。两套咿米的发布台词与源码逐文件核对 SHA-256，均一致。
+- ③ Core 测试通过。`scripts/test-yimywalk.ps1` 实跑 Core 188 / App 24，0 失败、0 跳过。Core 新增覆盖随机选句、当前句排除、同宠替换与满额时的点击优先级。
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI / 150% 下，默认 1680×1140 和最小 1440×960 的五页布局通过。复查咿米、小史莱姆与最小首页的截图；首轮小史莱姆标题截断，修正票根内布局宽度后复拍确认。完整 ManagerUiSmoke 验证临时所选角色批量创建 10 只，`--bubble-skin` 验证气泡边缘、白底与焦点。真实桌面输入输出 `PET LEFT_CLICK_YIMY_RANDOM_NO_DRAG_NO_ACTIVATE=PASS`、`PET RIGHT_CLICK_MENU_TARGET_AND_NAVIGATION=PASS`、`RESULT PASS`。隔离预览已实启，日志为 `LIVE_PREVIEW PETS=1 MANAGER_VISIBLE=True`。
+
+真实输入首轮发现 WinForms 在创建置顶气泡句柄时切走前台焦点。气泡现在通过一个带 `SWP_NOACTIVATE` 的原生操作完成置顶和显示。另一轮在外部进程探针之后录得托盘显示命令未收到真实点击。输入工具现在先核对桌面探针已恢复为前台，并断言菜单项确实收到点击。重跑同一组托盘显隐与退出断言已通过。
+
+Windows 桌面未验证多屏、系统 DPI 切换或长期运行。实跑入口见 [UI_DESIGN](UI_DESIGN.md#验证入口)，日志、截图与首次失败诊断在 `artifacts/postcard-20261201/`。新首页截图收录于 [docs/assets/ui-overview.png](assets/ui-overview.png)。
+
 # 2026-12-01 咿米桌面场景与现场预览
 
 基线为 `0965fb1`。用户同意先做首页，并要求启动一只桌宠查看成果。视觉方向参考 VPet 的角色旁工具栏和 Rusty’s Retirement 的屏幕边沿构图，使用项目既有手绘原帧和程序绘制桌沿。

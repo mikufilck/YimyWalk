@@ -62,14 +62,18 @@ internal static class Program
             {
                 Call(host, "CreateMany", "咿米_Yimy", 1);
                 Pump(1800);
-                Call(host, "PausePets");
-                Pump(80);
                 Console.WriteLine($"VISUAL_REVIEW DPI={manager.DeviceDpi} CLIENT={manager.ClientSize} SCREEN={Screen.PrimaryScreen!.WorkingArea}");
                 var outputFlag = Array.IndexOf(args, "--output");
                 if (outputFlag >= 0 && outputFlag + 1 >= args.Length) throw new ArgumentException("--output requires a directory");
                 var output = outputFlag >= 0 ? Path.GetFullPath(args[outputFlag + 1])
                     : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../artifacts/ui-review"));
                 Directory.CreateDirectory(output);
+                void Capture(string name)
+                {
+                    using var shot = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
+                    manager.DrawToBitmap(shot, manager.ClientRectangle);
+                    shot.Save(Path.Combine(output, name + ".png"));
+                }
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
                 {
                     Page(pageName);
@@ -79,26 +83,21 @@ internal static class Program
                         if (reviewList.Items.Count > 0) reviewList.Items[0].Selected = true;
                         Pump(50);
                     }
-                    using var shot = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
-                    manager.DrawToBitmap(shot, manager.ClientRectangle);
-                    shot.Save(Path.Combine(output, pageName.ToLowerInvariant() + ".png"));
+                    Capture(pageName.ToLowerInvariant());
                     AssertPageLayout(pageName);
                     if (pageName == "Overview")
                     {
-                        var overviewPage = VisiblePage();
-                        ((IButtonControl)Field(overviewPage, "_petToggle")).PerformClick();
-                        ((IButtonControl)Field(overviewPage, "_createToggle")).PerformClick();
+                        var picker = Field(VisiblePage(), "_rolePicker");
+                        SetProp(picker, "SelectedIndex", 1);
                         Pump(80);
-                        using var expanded = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
-                        manager.DrawToBitmap(expanded, manager.ClientRectangle);
-                        expanded.Save(Path.Combine(output, "overview-expanded.png"));
-                        ((IButtonControl)Field(overviewPage, "_createToggle")).PerformClick();
-                        ((IButtonControl)Field(overviewPage, "_petToggle")).PerformClick();
+                        Capture("overview-alt-role");
+                        SetProp(picker, "SelectedIndex", 0);
                     }
                 }
                 var initialSize = manager.ClientSize;
                 manager.Size = manager.MinimumSize;
-                Pump(60);
+                Page("Overview");
+                Capture("overview-minimum");
                 foreach (var pageName in new[] { "Overview", "Pets", "Characters", "Interactions", "Settings" })
                 {
                     Page(pageName);
@@ -134,20 +133,22 @@ internal static class Program
             Page("Overview");
             SaveShot("overview");
             var overview = VisiblePage();
-            Require(!((Control)Field(overview, "_createDrawer")).Visible, "creation drawer starts collapsed");
-            ((IButtonControl)Field(overview, "_createToggle")).PerformClick();
-            Require(((Control)Field(overview, "_createDrawer")).Visible, "creation drawer opens from the desk edge");
+            var defaultRole = (string)Prop(host, "SelectedRoleId");
+            var rolePicker = Field(overview, "_rolePicker");
+            SetProp(rolePicker, "SelectedIndex", 1);
+            var chosenRole = (string)Prop(Prop(rolePicker, "SelectedValue"), "Id");
+            Require(chosenRole != defaultRole && Equals(Prop(host, "SelectedRoleId"), defaultRole),
+                "postcard choice is local to creation");
             SetProp(Field(overview, "_createCount"), "SelectedIndex", 1);
             ((IButtonControl)Field(overview, "_create")).PerformClick();
             Pump(200);
             Require((int)Prop(host, "ActivePetCount") == 10 && (int)Prop(host, "PendingCreationCount") == 0,
                 "overview creates the selected quantity through the host queue");
-            Require(!((Control)Field(overview, "_createDrawer")).Visible, "creation closes the drawer");
             Require(((IEnumerable)Prop(host, "ActivePets")).Cast<object>().All(pet =>
-                Equals(Prop(Prop(pet, "Definition"), "Id"), Prop(host, "SelectedRoleId"))),
-                "overview creates the current default role");
+                Equals(Prop(Prop(pet, "Definition"), "Id"), chosenRole)),
+                "overview creates the role on the postcard");
             Call(host, "ClearPets");
-            Console.WriteLine("OVERVIEW_CREATE quantity=10 default_role=PASS");
+            Console.WriteLine("OVERVIEW_CREATE quantity=10 chosen_role=PASS");
             foreach (var label in Descendants(manager).OfType<Label>().Where(label => label.Text.Contains("YimyWalk", StringComparison.Ordinal)))
                 Console.WriteLine($"LABEL text={label.Text} bounds={label.Bounds} parent={label.Parent?.GetType().Name} parentBounds={label.Parent?.Bounds} visible={label.Visible}");
             var navigation = Descendants(manager).First(control => control.Name == "DeskNavigation");
@@ -480,7 +481,7 @@ internal static class Program
         }
         var required = name switch
         {
-            "Overview" => new[] { "欢迎回来！", "桌宠：" },
+            "Overview" => new[] { "欢迎回来！", "桌宠：", "本次角色", "数量" },
             "Pets" => new[] { "桌宠" },
             "Characters" => new[] { "角色", "角色 ID：" },
             "Interactions" => new[] { "互动", "主动走动", "自动气泡总开关", "跳跃倾向 (%)" },
@@ -492,11 +493,12 @@ internal static class Program
 
         if (name == "Overview")
         {
-            var preview = Descendants(page).Single(control => control.Name == "SceneRolePreview");
-            Require(Equals(Prop(Prop(preview, "Definition"), "Id"), Prop(host, "SelectedRoleId"))
+            var preview = Descendants(page).Single(control => control.Name == "PostcardRolePreview");
+            var current = Prop(Field(page, "_rolePicker"), "SelectedValue");
+            Require(Equals(Prop(Prop(preview, "Definition"), "Id"), Prop(current, "Id"))
                 && Equals(Prop(preview, "CurrentFrameIndex"), 0), "overview previews the selected role's original idle frame");
-            Require(IsFullyVisible(preview) && IsFullyVisible((Control)Field(page, "_createToggle")),
-                "the stage and its creation entry stay inside the manager");
+            Require(IsFullyVisible(preview) && IsFullyVisible((Control)Field(page, "_create")),
+                "the postcard and its creation entry stay inside the manager");
         }
 
         foreach (var label in Descendants(page).OfType<Label>().Where(label => label.Visible && label.Text.Length > 0))
@@ -620,7 +622,7 @@ internal static class Program
         Pump(60);
         var foregroundBefore = YimyWalk.App.Windows.NativeMethods.GetForegroundWindow();
         using var window = new YimyWalk.App.Windows.BubbleWindow(texts[1], new Point(backdrop.Left + 100, backdrop.Top + 50));
-        window.Show();
+        window.ShowPassive();
         Pump(100);
         // Capture only our opaque test window, never the user's desktop or files.
         var captureBounds = Rectangle.Inflate(window.Bounds, 20, 12);

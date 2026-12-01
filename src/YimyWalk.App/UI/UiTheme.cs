@@ -23,14 +23,13 @@ internal static class UiTheme
     public static readonly Color Gold = Color.FromArgb(196, 159, 97);
     public static readonly Color Preview = Color.FromArgb(255, 245, 249);
     public static readonly Color Danger = Color.FromArgb(164, 66, 85);
-    public static readonly Color DeskPaper = Color.FromArgb(255, 249, 242);
-    public static readonly Color DeskEdge = Color.FromArgb(248, 224, 213);
-    public static readonly Color DeskSeam = Color.FromArgb(208, 151, 159);
+    public static readonly Color DeskPaper = Color.FromArgb(255, 252, 245);
+    public static readonly Color DeskEdge = Color.FromArgb(242, 234, 248);
 
     private static readonly string UiFont = FontFamily.Families.Any(f => f.Name.Equals("Microsoft YaHei UI", StringComparison.OrdinalIgnoreCase))
         ? "Microsoft YaHei UI" : "Segoe UI";
     public static Font TitleFont { get; } = new(UiFont, 23f, FontStyle.Bold);
-    public static Font StageFont { get; } = new(UiFont, 42f, FontStyle.Bold);
+    public static Font StageFont { get; } = new(UiFont, 34f, FontStyle.Bold);
     public static Font BrandFont { get; } = new("Segoe UI", 21f, FontStyle.Bold);
     public static Font SectionFont { get; } = new(UiFont, 12f, FontStyle.Bold);
     public static Font BodyFont { get; } = new(UiFont, 9.5f, FontStyle.Regular);

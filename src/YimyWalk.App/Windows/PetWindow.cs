@@ -17,7 +17,9 @@ internal sealed class PetWindow : Form
     private float _renderedScale;
     private bool _renderedMirrored;
     private bool _visibleRequested = true;
+    private bool _pressed;
     private bool _dragging;
+    private Point _pressCursor;
     private Point _lastCursor;
     private double _lastCursorSeconds;
     private readonly Host.IMonotonicClock _clock;
@@ -26,6 +28,7 @@ internal sealed class PetWindow : Form
     private bool _cacheDefinitionRetained;
     private float _dpiScale = 1f;
     public event Action<string>? Interaction;
+    public event Action<Point>? ContextRequested;
 
     public PetWindow(PetInstance instance, PetSession session, FrameSurfaceCache cache, float globalScale = 1f, Host.IMonotonicClock? clock = null)
     {
@@ -50,8 +53,8 @@ internal sealed class PetWindow : Form
         MouseDown += HandleMouseDown;
         MouseMove += HandleMouseMove;
         MouseUp += HandleMouseUp;
-        MouseCaptureChanged += (_, _) => ReleaseDrag();
-        Deactivate += (_, _) => ReleaseDrag();
+        MouseCaptureChanged += (_, _) => EndGesture();
+        Deactivate += (_, _) => EndGesture();
         try { RefreshFrame(); }
         catch { Dispose(); throw; }
     }
@@ -84,6 +87,7 @@ internal sealed class PetWindow : Form
 
     public void SetVisibleWithoutActivation(bool visible)
     {
+        if (!visible) EndGesture();
         _visibleRequested = visible;
         if (!IsHandleCreated)
         {
@@ -160,7 +164,7 @@ internal sealed class PetWindow : Form
                 unchecked((short)m.LParam.ToInt64()),
                 unchecked((short)(m.LParam.ToInt64() >> 16)));
             var point = PointToClient(screenPoint);
-            if (point.X < 0 || point.Y < 0 || point.X >= _surface.Bitmap.Width || point.Y >= _surface.Bitmap.Height || _surface.Alpha[point.Y * _surface.Bitmap.Width + point.X] < 12)
+            if (!IsOpaque(point))
             {
                 m.Result = (IntPtr)NativeMethods.HTTRANSPARENT;
                 return;
@@ -173,20 +177,27 @@ internal sealed class PetWindow : Form
 
     private void HandleMouseDown(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left) return;
-        _dragging = true;
-        Capture = true;
+        if (e.Button != MouseButtons.Left || !IsOpaque(e.Location)) return;
+        _pressed = true;
         _grabOffset = new Point(e.X, e.Y);
-        _lastCursor = Cursor.Position;
+        _pressCursor = _lastCursor = Cursor.Position;
         _lastCursorSeconds = _clock.Seconds;
-        _engine.BeginDrag(Instance);
-        Interaction?.Invoke("clicked");
+        Capture = true;
     }
 
     private void HandleMouseMove(object? sender, MouseEventArgs e)
     {
-        if (!_dragging) return;
+        if (!_pressed) return;
         var cursor = Cursor.Position;
+        if (!_dragging)
+        {
+            var threshold = SystemInformation.DragSize;
+            var deadZone = new Rectangle(_pressCursor.X - threshold.Width / 2, _pressCursor.Y - threshold.Height / 2,
+                threshold.Width, threshold.Height);
+            if (deadZone.Contains(cursor)) return;
+            _dragging = true;
+            _engine.BeginDrag(Instance);
+        }
         var now = _clock.Seconds;
         var delta = (float)Math.Max(0.001, now - _lastCursorSeconds);
         var scale = EffectiveScale;
@@ -201,18 +212,32 @@ internal sealed class PetWindow : Form
 
     private void HandleMouseUp(object? sender, MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Left) ReleaseDrag();
+        if (e.Button == MouseButtons.Right && !_pressed && IsOpaque(e.Location))
+            ContextRequested?.Invoke(PointToScreen(e.Location));
+        else if (e.Button == MouseButtons.Left)
+        {
+            var clicked = _pressed && !_dragging && IsOpaque(e.Location);
+            EndGesture();
+            if (clicked) Interaction?.Invoke("clicked");
+        }
     }
 
-    private void ReleaseDrag()
+    private void EndGesture()
     {
-        if (!_dragging) return;
+        if (!_pressed) return;
+        _pressed = false;
+        var dragged = _dragging;
         _dragging = false;
         Capture = false;
+        if (!dragged) return;
         _engine.ReleaseDrag(Instance, _dragVelocity);
         Interaction?.Invoke("dragged");
         _dragVelocity = Vector2.Zero;
     }
+
+    private bool IsOpaque(Point point) => _surface is { } surface
+        && point.X >= 0 && point.Y >= 0 && point.X < surface.Bitmap.Width && point.Y < surface.Bitmap.Height
+        && surface.Alpha[point.Y * surface.Bitmap.Width + point.X] >= 12;
 
     private float EffectiveScale
         => PetLimits.EffectiveScale(Instance.Definition.CellWidth, Instance.Definition.CellHeight,

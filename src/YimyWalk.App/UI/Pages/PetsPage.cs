@@ -89,6 +89,14 @@ internal sealed class PetsPage : ManagerPage
         ShowSelectedPet();
     }
 
+    internal void SelectPet(Guid id)
+    {
+        _projection.SetSelected(id);
+        ApplyProjectionToList();
+        if (_list.SelectedItems.Count > 0) _list.SelectedItems[0].EnsureVisible();
+        ShowSelectedPet();
+    }
+
     private UiCard BuildDetailPanel()
     {
         var panel = UiTheme.CreateCard();

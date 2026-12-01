@@ -29,7 +29,7 @@ AppHost (组合与 WinForms 消息循环，单进程)
 
 Core 承载角色数据、模拟、显示器/表面契约和设置 DTO；窗口、Bitmap、桌面枚举、持久化文件位置由 App 承担。`PetRenderer`、`InteractionSystem`、`DesktopIntegration` 是早期规格中的逻辑层名，不是当前代码类型。
 
-实例、角色定义和绘制资源的边界如下：同一角色的实例共享不可变 `CharacterDefinition` 和 RGBA 帧；位置、速度、状态和动画计时属于 `PetInstance`，窗口保留鼠标捕获与拖拽测速的输入暂态。定义替换通过 `DefinitionLease` 保持实例引用和在途渲染引用，最后一个引用释放后才释放旧资源。透明背景命中测试和实体命中测试分别在 `PetWindow.WndProc` 中处理，焦点控制实际使用 `WS_EX_NOACTIVATE`、`ShowWithoutActivation` / `ShowWindow(SW_SHOWNOACTIVATE)` 与 `WM_MOUSEACTIVATE → MA_NOACTIVATE`；生产代码没有 `SetWindowPos` 调用；这些行为仍需 Windows 桌面矩阵逐项验证。
+实例、角色定义和绘制资源的边界如下：同一角色的实例共享不可变 `CharacterDefinition` 和 RGBA 帧；位置、速度、状态和动画计时属于 `PetInstance`，窗口保留鼠标捕获与拖拽测速的输入暂态。定义替换通过 `DefinitionLease` 保持实例引用和在途渲染引用，最后一个引用释放后才释放旧资源。`PetWindow.WndProc` 按原生坐标和 alpha 判定命中，使用 `WS_EX_NOACTIVATE`、`ShowWithoutActivation` / `ShowWindow(SW_SHOWNOACTIVATE)` 与 `WM_MOUSEACTIVATE → MA_NOACTIVATE` 控制焦点。气泡通过 `SetWindowPos(HWND_TOPMOST)` 合并置顶与显示，附带 `SWP_NOACTIVATE` 避免切走前台焦点。桌面验证范围见 [STATUS](STATUS.md)。
 
 Core 使用注入的随机源、表面和显示器契约，时间由调用方显式传入 Tick；AppHost 用 Stopwatch 计算物理 delta，Core 限制上限。App 的帧、拖拽与低频轮询共用注入的 IMonotonicClock。Windows 输入由 PetWindow 转为 Core 操作；PetSession 统一推进食物目标与仿真，只有引擎移动宠物。暂停和实例走动覆盖均由同一流程处理。
 

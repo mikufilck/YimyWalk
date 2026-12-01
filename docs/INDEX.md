@@ -141,8 +141,9 @@ graph TD
 | `UI/PetListProjection.cs` | 以 `Guid` 为主键的行模型与选中态投影 |
 | `UI/InstanceSettingState.cs` | 生成走动 / 气泡的全局开关状态及暂停提示；数值设置不重复显示来源与数值 |
 | `UI/Controls/CharacterFramePreview.cs` | 单帧 idle(index 0) 静态预览（按原分辨率取帧 + NearestNeighbor） |
-| `UI/Controls/TabletopScene.cs` | 桌面背景、角色背板、桌沿及虚线装饰绘制 |
-| `UI/Pages/OverviewPage.cs` | 桌面：固定当前宠物、原帧预览、单只互动、创建抽屉与全局操作菜单 |
+| `UI/Controls/CharacterPostcard.cs` | 首页明信片、角色背光、邮戳和票根分界 |
+| `UI/Controls/PetContextMenu.cs` | 实际桌宠的右键菜单，按实例 ID 路由 |
+| `UI/Pages/OverviewPage.cs` | 桌面：角色原帧预览、票根创建与全局操作菜单 |
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |
 | `UI/Pages/CharactersPage.cs` | 角色：列表、详情、idle 预览；页头刷新保留预览选择，预览下设为默认 |
 | `UI/Pages/InteractionsPage.cs` | 互动：全局默认（走动/气泡/饥饿/外部反馈/活跃度）+ 气泡总闸（优先级为运行级，设置实际会持久化） |
@@ -218,7 +219,7 @@ Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / �
 | `validate-character.ps1` | `-Path [-PreviewPath] [-ReferencePath]` | 包装 `CharacterValidator`（需先 restore） |
 | `test-release-package.ps1` | `-Path -Version` | 校验发布包清单、角色与 SHA-256 |
 | `desktop-smoke.ps1` | `[-Rounds 1–20] [-Role] [-Landing] [-Targeted]` | 包装 `DesktopSmoke` |
-| `desktop-input-smoke.ps1` | 无参数 | 包装 `DesktopInputSmoke` |
+| `desktop-input-smoke.ps1` | 可选 `-Output <目录>` | 包装 `DesktopInputSmoke`，可保存实际桌宠右键菜单截图 |
 | `desktop-display-smoke.ps1` | `[-Rounds 1–100] [-InventoryOnly] [-LogPath]` | 包装 `DesktopDisplaySmoke` |
 | `get-yimywalk-version.ps1` | — | 从 Directory.Build.props 读取默认版本，供 build / publish / 验包共用 |
 | `generate-app-icon.ps1` | `[-SourcePath icon_yimy.png] [-OutputDirectory]` | 由 `icon_yimy.png` 生成多尺寸 `yimywalk.ico` |

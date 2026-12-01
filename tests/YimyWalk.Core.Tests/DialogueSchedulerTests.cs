@@ -49,4 +49,34 @@ public sealed class DialogueSchedulerTests
         Assert.Empty(scheduler.Active);
         Assert.True(scheduler.TryPublish(pet, "idle", 0.1).Accepted);
     }
+
+    [Fact]
+    public void DirectClickUsesRandomChoiceAndPrioritizesTheClickedPetAtCapacity()
+    {
+        var directory = TestSpriteFactory.WriteSprite(96, 96, fullyTransparent: false);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "dialogue.txt"), "[clicked]\n汪呜\n汪？\n遇见你是非常幸运的事情！\n");
+            using var definition = CharacterLoader.LoadDirectory(directory);
+            var pet = new PetInstance(definition, Vector2.Zero);
+            var other = new PetInstance(definition, Vector2.Zero);
+            var third = new PetInstance(definition, Vector2.Zero);
+            var scheduler = new DialogueScheduler(maxVisible: 2);
+            Assert.True(scheduler.TryPublish(other, "created", 0).Accepted);
+            Assert.Equal("遇见你是非常幸运的事情！", scheduler.TryPublishClick(pet, 0, new PickLast()).Bubble!.Text);
+            Assert.Equal("汪？", scheduler.TryPublishClick(pet, 0.1, new PickLast()).Bubble!.Text);
+            Assert.Equal(2, scheduler.Active.Count);
+            Assert.Single(scheduler.Active, bubble => bubble.PetId == other.InstanceId);
+            Assert.False(scheduler.TryPublish(pet, "dragged", 0.2).Accepted);
+            Assert.True(scheduler.TryPublishClick(third, 0.3, new PickLast()).Accepted);
+            Assert.Equal(new[] { pet.InstanceId, third.InstanceId }, scheduler.Active.Select(bubble => bubble.PetId));
+        }
+        finally { TestSpriteFactory.DeleteFixture(directory); }
+    }
+
+    private sealed class PickLast : IRandomSource
+    {
+        public double NextDouble() => 0;
+        public int Next(int minInclusive, int maxExclusive) => maxExclusive - 1;
+    }
 }
