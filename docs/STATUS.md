@@ -1,3 +1,12 @@
+# 2026-12-02 GitHub 安全政策与私下报告
+
+基线 `b710cef`。新增 `.github/SECURITY.md`，安全修复面向最新正式版和默认分支。可用 GitHub 私下报告或发邮件至 `acgnforeign@foxmail.com`。README 增加入口。针对 `mikufilck/YimyWalk` 调用 GitHub REST API 启用私下报告，返回 `204 No Content`，随后读取确认 `enabled=true`。
+
+- ① 文档和 GitHub 仓库配置已更新。本轮没有应用代码改动。
+- ② 本轮未构建。
+- ③ 本轮未执行 Core 测试。
+- ④ Windows 桌面未验证。本轮范围为文档与 GitHub 设置。
+
 # 2026-12-02 咿米原画的再分发范围
 
 基线 `cc3ca3d`。用户允许对原画采用非商业署名相同方式共享或限制再分发。仓库现有记录为随官方包提供，故将两套原画的再分发授权单独写入 `LICENSE.md`、`THIRD_PARTY_NOTICES.md` 和 README。转载原图、发布改图及重新分发含原画的包需要单独授权。项目代码继续用非商业条款。获得权利人对具体素材的授权后才可标注 CC BY-NC-SA 4.0。

@@ -43,6 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-release-package
 
 欢迎把改动提交到本仓库。涉及桌面行为的改动，请写明程序版本、Windows 版本、显示器缩放和复现步骤。 [Pull Requests](https://github.com/mikufilck/YimyWalk/pulls) · [测试方法](docs/TESTING.md) · [实测记录](docs/STATUS.md)
 
+发现安全漏洞时，请使用私下报告入口。 [安全政策](.github/SECURITY.md)
+
 ## 非商业许可
 
 源码公开供非商业使用、学习和修改。**商业使用、出售、收费分发或商业捆绑须事先取得相应权利人的书面授权。** 项目条款覆盖有权许可的部分。早期贡献、咿米及其他角色素材、标识和第三方依赖按各自来源与授权处理。 [项目使用条款](LICENSE.md) · [来源与第三方声明](THIRD_PARTY_NOTICES.md)

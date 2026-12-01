@@ -249,6 +249,7 @@ Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / �
 | `docs/assets/*.png` | 可重复生成的预览/参考图 | 改角色格式文档配图 |
 | `AGENTS.md` | **Agent 入口约束** | 每次开工先读 |
 | `README.md` / `RELEASE_NOTES.md` / `THIRD_PARTY_NOTICES.md` | 对外说明 | 面向用户/发布的改动 |
+| [`.github/SECURITY.md`](../.github/SECURITY.md) | 对外安全政策、支持版本、私下报告渠道 | 更新安全修复范围或报告入口 |
 
 ---
 
