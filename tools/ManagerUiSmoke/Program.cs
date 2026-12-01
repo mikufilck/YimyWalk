@@ -33,13 +33,15 @@ internal static class Program
         host = Activator.CreateInstance(app.GetType("YimyWalk.App.Host.AppHost")!, new object[] { temp })!;
         var characterTemp = Path.Combine(Path.GetTempPath(), "YimyWalk-manager-characters-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(characterTemp);
+        var live = args.Contains("--live-preview");
+        var visualReview = args.Contains("--visual-review");
         CopyCharacterFixture("slime", characterTemp);
-        if (!args.Contains("--visual-review")) CopyCharacterFixture("cat", characterTemp);
-        if (args.Contains("--visual-review"))
+        if (visualReview || live)
         {
             CopyCharacterFixture("咿米_Yimy", characterTemp);
             CopyCharacterFixture("咿米_Line", characterTemp);
         }
+        else CopyCharacterFixture("cat", characterTemp);
         SetProp(host, "CharacterRootOverride", characterTemp);
         // Isolate all saves from the user's settings, including failure cases.
         try
@@ -49,9 +51,16 @@ internal static class Program
             Require(!manager.Visible, "manager starts hidden from tray");
             Call(host, "ShowManager");
             Pump(100);
-            if (args.Contains("--visual-review"))
+            if (live)
             {
-                Call(host, "CreateMany", "咿米_Yimy", 2);
+                Call(host, "CreateMany", "咿米_Yimy", 1);
+                Console.WriteLine($"LIVE_PREVIEW PETS={Prop(host, "ActivePetCount")} MANAGER_VISIBLE={manager.Visible}");
+                Application.Run((ApplicationContext)host);
+                return 0;
+            }
+            if (visualReview)
+            {
+                Call(host, "CreateMany", "咿米_Yimy", 1);
                 Pump(1800);
                 Call(host, "PausePets");
                 Pump(80);
@@ -74,6 +83,18 @@ internal static class Program
                     manager.DrawToBitmap(shot, manager.ClientRectangle);
                     shot.Save(Path.Combine(output, pageName.ToLowerInvariant() + ".png"));
                     AssertPageLayout(pageName);
+                    if (pageName == "Overview")
+                    {
+                        var overviewPage = VisiblePage();
+                        ((IButtonControl)Field(overviewPage, "_petToggle")).PerformClick();
+                        ((IButtonControl)Field(overviewPage, "_createToggle")).PerformClick();
+                        Pump(80);
+                        using var expanded = new Bitmap(manager.ClientSize.Width, manager.ClientSize.Height);
+                        manager.DrawToBitmap(expanded, manager.ClientRectangle);
+                        expanded.Save(Path.Combine(output, "overview-expanded.png"));
+                        ((IButtonControl)Field(overviewPage, "_createToggle")).PerformClick();
+                        ((IButtonControl)Field(overviewPage, "_petToggle")).PerformClick();
+                    }
                 }
                 var initialSize = manager.ClientSize;
                 manager.Size = manager.MinimumSize;
@@ -113,11 +134,15 @@ internal static class Program
             Page("Overview");
             SaveShot("overview");
             var overview = VisiblePage();
+            Require(!((Control)Field(overview, "_createDrawer")).Visible, "creation drawer starts collapsed");
+            ((IButtonControl)Field(overview, "_createToggle")).PerformClick();
+            Require(((Control)Field(overview, "_createDrawer")).Visible, "creation drawer opens from the desk edge");
             SetProp(Field(overview, "_createCount"), "SelectedIndex", 1);
             ((IButtonControl)Field(overview, "_create")).PerformClick();
             Pump(200);
             Require((int)Prop(host, "ActivePetCount") == 10 && (int)Prop(host, "PendingCreationCount") == 0,
                 "overview creates the selected quantity through the host queue");
+            Require(!((Control)Field(overview, "_createDrawer")).Visible, "creation closes the drawer");
             Require(((IEnumerable)Prop(host, "ActivePets")).Cast<object>().All(pet =>
                 Equals(Prop(Prop(pet, "Definition"), "Id"), Prop(host, "SelectedRoleId"))),
                 "overview creates the current default role");
@@ -125,8 +150,8 @@ internal static class Program
             Console.WriteLine("OVERVIEW_CREATE quantity=10 default_role=PASS");
             foreach (var label in Descendants(manager).OfType<Label>().Where(label => label.Text.Contains("YimyWalk", StringComparison.Ordinal)))
                 Console.WriteLine($"LABEL text={label.Text} bounds={label.Bounds} parent={label.Parent?.GetType().Name} parentBounds={label.Parent?.Bounds} visible={label.Visible}");
-            var sidebar = Descendants(manager).First(control => control.Name == "Sidebar");
-            Console.WriteLine($"SIDEBAR bounds={sidebar.Bounds} client={sidebar.ClientSize}");
+            var navigation = Descendants(manager).First(control => control.Name == "DeskNavigation");
+            Console.WriteLine($"DESK_NAV bounds={navigation.Bounds} client={navigation.ClientSize}");
             manager.Close();
             Pump(40);
             Require(!manager.Visible && !manager.IsDisposed, "close hides manager to tray");
@@ -455,7 +480,7 @@ internal static class Program
         }
         var required = name switch
         {
-            "Overview" => new[] { "欢迎回来！", "桌宠：", "默认角色：", "数量" },
+            "Overview" => new[] { "欢迎回来！", "桌宠：" },
             "Pets" => new[] { "桌宠" },
             "Characters" => new[] { "角色", "角色 ID：" },
             "Interactions" => new[] { "互动", "主动走动", "自动气泡总开关", "跳跃倾向 (%)" },
@@ -467,9 +492,11 @@ internal static class Program
 
         if (name == "Overview")
         {
-            var preview = Descendants(page).Single(control => control.Name == "DefaultRolePreview");
+            var preview = Descendants(page).Single(control => control.Name == "SceneRolePreview");
             Require(Equals(Prop(Prop(preview, "Definition"), "Id"), Prop(host, "SelectedRoleId"))
-                && Equals(Prop(preview, "CurrentFrameIndex"), 0), "overview previews the default role's original idle frame");
+                && Equals(Prop(preview, "CurrentFrameIndex"), 0), "overview previews the selected role's original idle frame");
+            Require(IsFullyVisible(preview) && IsFullyVisible((Control)Field(page, "_createToggle")),
+                "the stage and its creation entry stay inside the manager");
         }
 
         foreach (var label in Descendants(page).OfType<Label>().Where(label => label.Visible && label.Text.Length > 0))
@@ -541,9 +568,9 @@ internal static class Program
             "sidebar footer no longer shows the tray instruction");
         var logo = Descendants(manager).SingleOrDefault(control => control.Name == "BrandLogo");
         Require(logo is PictureBox picture && picture.Image is not null,
-            "sidebar brand logo has an embedded image");
+            "desk navigation brand logo has an embedded image");
         Require(logo!.Visible && logo.Parent is not null && logo.Parent.ClientRectangle.Contains(logo.Bounds),
-            "sidebar brand logo is fully inside its visible footer");
+            "brand logo is fully inside the visible desk navigation");
         Console.WriteLine($"BRAND_LOGO image=PASS bounds={logo.Bounds} parent={logo.Parent!.ClientSize}");
     }
     static void RunBubbleSkinRegression()

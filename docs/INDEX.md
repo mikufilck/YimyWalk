@@ -3,7 +3,7 @@
 > **用途**：把「要改什么 → 去哪个文件 → 读哪份文档」压缩成一页，减少每次都全仓库搜索的成本。
 > **读法**：先读 [`AGENTS.md`](../AGENTS.md)（约束与命令），再用本页定位；具体行为以源码为准。
 > **维护约定**：新增/删除/改名 顶层目录、项目、枢纽文件、`scripts/*.ps1`、`tools/*` 时**必须同步本页**。
-> **最后核对**：2026-11-03，维护分支 `codex/bootstrap`、版本 0.3.2；当前行为与四档验证见 [`MAINTENANCE.md`](MAINTENANCE.md)，本页只维护导航。
+> **最后核对**：2026-12-01，维护分支 `codex/bootstrap`、版本 0.3.2；当前行为与四档验证见 [`MAINTENANCE.md`](MAINTENANCE.md)，本页只维护导航。
 > **快速接手**：[当前维护记忆](MAINTENANCE.md) → [最新交接](STATUS.md) → [本轮问题处置](reviews/2026-11-01-remediation.md)。首次接手还需读取 [原始需求](PROJECT_SPEC.md)。
 
 按任务读取：[Core §3](#3-yimywalkcore-模块地图) · [App §4](#4-yimywalkapp-模块地图) · [测试 §5](#5-测试地图testsyimywalkcoretests) · [工具/脚本 §6](#6-工具与脚本入口) · [文档 §7](#7-文档地图) · [命令 §9](#9-常用命令) · [改动落点 §11](#11-改动落点-checklist)。不必每次加载全部模块表。
@@ -128,7 +128,7 @@ graph TD
 | `Windows/BubbleWindow.cs` | 咿米逐像素 Alpha 气泡窗口：整窗穿透 / 不激活，跟随宠物与 DPI，钳制到所在屏工作区 |
 | `Windows/FoodWindow.cs` | 20×20 无激活且整窗输入透明的食物窗口，金色圆点随消耗缩放 |
 | `Windows/NativeMethods.cs` | **唯一 Win32 P/Invoke 集中地** |
-| `UI/ManagerForm.cs` | 管理器外壳：216 逻辑像素侧栏、自定义标题栏、5 页缓存、可见时 200 ms 刷新；切页重新计算滚动范围，普通关闭隐藏回托盘，最大化尊重工作区 |
+| `UI/ManagerForm.cs` | 管理器外壳：底部五页导航、自定义标题栏、页面缓存、可见时 200 ms 刷新；普通关闭隐藏回托盘 |
 | `UI/ManagerPage.cs` | 页面基类与标题布局辅助、标题狗爪点缀；说明文字可省略，不保留空白高度 |
 | `UI/UiTheme.cs` | 颜色/字体/间距常量 + AntdUI 控件工厂 |
 | `UI/Controls/UiCard.cs` / `UiMotifs.cs` | 欢迎区 / 操作区 / 列表详情圆角面板、可选装饰边、狗爪几何与内置 SVG 图标；布局 Padding 与绘制分开 |
@@ -141,7 +141,8 @@ graph TD
 | `UI/PetListProjection.cs` | 以 `Guid` 为主键的行模型与选中态投影 |
 | `UI/InstanceSettingState.cs` | 生成走动 / 气泡的全局开关状态及暂停提示；数值设置不重复显示来源与数值 |
 | `UI/Controls/CharacterFramePreview.cs` | 单帧 idle(index 0) 静态预览（按原分辨率取帧 + NearestNeighbor） |
-| `UI/Pages/OverviewPage.cs` | 总览：简短欢迎语与粉色创建区，运行计数、默认角色原帧、数量 1/10/50/100 + 创建按钮；白色操作区 |
+| `UI/Controls/TabletopScene.cs` | 桌面背景、角色背板、桌沿及虚线装饰绘制 |
+| `UI/Pages/OverviewPage.cs` | 桌面：固定当前宠物、原帧预览、单只互动、创建抽屉与全局操作菜单 |
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |
 | `UI/Pages/CharactersPage.cs` | 角色：列表、详情、idle 预览；页头刷新保留预览选择，预览下设为默认 |
 | `UI/Pages/InteractionsPage.cs` | 互动：全局默认（走动/气泡/饥饿/外部反馈/活跃度）+ 气泡总闸（优先级为运行级，设置实际会持久化） |
@@ -197,7 +198,7 @@ Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / �
 | `tools/DesktopSmoke` | `<rounds 1–20> <role> [landing] [targeted]` | 真实创建/清空 1/10/50/100 窗口，输出 CPU_S/工作集/私有字节/托管堆/句柄/USER/GDI |
 | `tools/DesktopDisplaySmoke` | `<characterRoot> [--rounds 1–100] [--inventory]`；**<2 块扩展显示器 → `UNVERIFIED` + 退出码 2** | 多显示器/DPI 矩阵：每屏生成落地行走跳跃、透明穿透、实体命中、跨屏拖拽 |
 | `tools/DesktopInputSmoke` | 无参数 | 真实鼠标输入 + 主菜单/托盘生命周期 |
-| `tools/ManagerUiSmoke` | `[--baseline]` / `[--preview-pixels]` / `[--bubble-skin]` / `[--animation-audit]` / `[--visual-review [--output <目录>]]` | 管理器五页 / 最小窗口 / 标题栏、预览像素、气泡与动画分入口复核；截图默认 `artifacts/ui-review` |
+| `tools/ManagerUiSmoke` | `[--baseline]` / `[--preview-pixels]` / `[--bubble-skin]` / `[--animation-audit]` / `[--visual-review [--output <目录>]]` / `[--live-preview]` | 管理器验收、视觉复核与真实预览。实时预览以临时角色及设置目录启动一只咿米并打开管理器，可从托盘退出 |
 | `tools/GenerateTestCharacters.ps1` | `[-Root <dir>]` | 生成测试用 cat/slime 角色图 |
 
 `ManagerUiSmoke` 没有单独的 PowerShell 包装。先执行 `.tools/dotnet/dotnet.exe build tools/ManagerUiSmoke/ManagerUiSmoke.csproj -c Release -p:Platform=x64`，再在可见桌面执行 `.tools/dotnet/dotnet.exe tools/ManagerUiSmoke/bin/x64/Release/net8.0-windows/ManagerUiSmoke.dll --baseline`；不传参数运行完整模式，`--preview-pixels` 运行像素回归。

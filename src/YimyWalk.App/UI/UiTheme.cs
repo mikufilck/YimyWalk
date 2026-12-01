@@ -8,12 +8,10 @@ internal static class UiTheme
     public const int Space12 = 12;
     public const int Space16 = 16;
     public const int Space24 = 24;
-    public const int SidebarWidth = 216;
 
     public static readonly Color Ink = Color.FromArgb(91, 65, 81);
     public static readonly Color Cream = Color.FromArgb(255, 249, 251);
     public static readonly Color Sidebar = Color.FromArgb(255, 237, 244);
-    public static readonly Color Yellow = Sidebar;
     public static readonly Color Coral = Color.FromArgb(249, 212, 227);
     public static readonly Color Teal = Color.FromArgb(190, 88, 129);
     public static readonly Color Muted = Color.FromArgb(139, 113, 129);
@@ -25,10 +23,14 @@ internal static class UiTheme
     public static readonly Color Gold = Color.FromArgb(196, 159, 97);
     public static readonly Color Preview = Color.FromArgb(255, 245, 249);
     public static readonly Color Danger = Color.FromArgb(164, 66, 85);
+    public static readonly Color DeskPaper = Color.FromArgb(255, 249, 242);
+    public static readonly Color DeskEdge = Color.FromArgb(248, 224, 213);
+    public static readonly Color DeskSeam = Color.FromArgb(208, 151, 159);
 
     private static readonly string UiFont = FontFamily.Families.Any(f => f.Name.Equals("Microsoft YaHei UI", StringComparison.OrdinalIgnoreCase))
         ? "Microsoft YaHei UI" : "Segoe UI";
     public static Font TitleFont { get; } = new(UiFont, 23f, FontStyle.Bold);
+    public static Font StageFont { get; } = new(UiFont, 42f, FontStyle.Bold);
     public static Font BrandFont { get; } = new("Segoe UI", 21f, FontStyle.Bold);
     public static Font SectionFont { get; } = new(UiFont, 12f, FontStyle.Bold);
     public static Font BodyFont { get; } = new(UiFont, 9.5f, FontStyle.Regular);
@@ -69,11 +71,11 @@ internal static class UiTheme
         => new()
         {
             Text = text,
-            TextAlign = ContentAlignment.MiddleLeft,
+            TextAlign = ContentAlignment.MiddleCenter,
             AutoSize = false,
             Height = 48,
             WaveSize = 0,
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Fill,
             Type = AntdUI.TTypeMini.Default,
             DefaultBack = Sidebar,
             DefaultBorderColor = Color.Transparent,

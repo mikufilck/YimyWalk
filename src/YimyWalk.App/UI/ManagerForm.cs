@@ -26,8 +26,8 @@ internal sealed class ManagerForm : Form
     {
         Name = "BrandLogo",
         AccessibleName = "YimyWalk 标志",
-        Height = 54,
-        Dock = DockStyle.Bottom,
+        Dock = DockStyle.Fill,
+        Margin = new Padding(6, 6, 12, 6),
         SizeMode = PictureBoxSizeMode.Zoom,
         BackColor = Color.Transparent,
         TabStop = false
@@ -74,80 +74,50 @@ internal sealed class ManagerForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(44)));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(shell); shell.Controls.Add(new ManagerChrome(this), 0, 0);
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(UiTheme.SidebarWidth)));
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.Controls.Add(root, 0, 1);
-        var sidebar = new Panel
-        {
-            Name = "Sidebar",
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            BackColor = UiTheme.Yellow,
-            Padding = new Padding(18, 18, 18, 20)
-        };
-        root.Controls.Add(sidebar, 0, 0);
+        var content = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Cream, Margin = Padding.Empty };
+        shell.Controls.Add(content, 0, 1);
+        content.Controls.Add(_pageHost);
+        content.Controls.Add(_saveError);
+        _saveError.LinkClicked += (_, _) => SelectPage(ManagerPageId.Settings);
 
-        var sidebarLayout = new TableLayoutPanel
+        var nav = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
+            Name = "DeskNavigation",
+            Dock = DockStyle.Bottom,
+            ColumnCount = 6,
+            RowCount = 1,
             Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Height = LogicalToDeviceUnits(52),
+            Padding = new Padding(12, 2, 12, 5),
+            BackColor = UiTheme.DeskEdge
         };
-        sidebarLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(84)));
-        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(60)));
-        sidebar.Controls.Add(sidebarLayout);
-
-        var brand = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
-        var wordmark = UiTheme.CreateBodyLabel("YimyWalk"); wordmark.Font = UiTheme.BrandFont;
-        brand.Controls.Add(wordmark); brand.Controls.Add(UiTheme.CreateMutedLabel("咿米的桌面"));
-        sidebarLayout.Controls.Add(brand, 0, 0);
+        nav.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(84)));
+        for (var i = 0; i < 5; i++) nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
 
         using (var stream = typeof(ManagerForm).Assembly.GetManifestResourceStream("YimyWalk.App.Resources.logo.png")
             ?? throw new InvalidOperationException("Application logo resource is missing."))
         using (var source = Image.FromStream(stream))
             _brandLogo.Image = new Bitmap(source);
 
-        var nav = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, UiTheme.Space8, 0, 0) };
-        sidebarLayout.Controls.Add(nav, 0, 1);
-        AddNavigation(nav, ManagerPageId.Settings, "设置");
-        AddNavigation(nav, ManagerPageId.Interactions, "互动");
-        AddNavigation(nav, ManagerPageId.Characters, "角色");
-        AddNavigation(nav, ManagerPageId.Pets, "桌宠");
-        AddNavigation(nav, ManagerPageId.Overview, "总览");
-
-        var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, UiTheme.Space8, 0, 0) };
-        sidebarLayout.Controls.Add(footer, 0, 2);
-        footer.Controls.Add(_brandLogo);
-        sidebar.SizeChanged += (_, _) =>
-        {
-            var room = sidebar.ClientSize.Height - sidebar.Padding.Vertical - LogicalToDeviceUnits(84) - 264;
-            sidebarLayout.RowStyles[2].Height = Math.Clamp(room, 0, LogicalToDeviceUnits(60));
-            footer.Visible = room > 54;
-        };
-
-        var content = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Cream, Padding = Padding.Empty, Margin = Padding.Empty };
-        root.Controls.Add(content, 1, 0);
-        content.Controls.Add(_pageHost);
-        content.Controls.Add(_saveError);
-        _saveError.LinkClicked += (_, _) => SelectPage(ManagerPageId.Settings);
+        nav.Controls.Add(_brandLogo, 0, 0);
+        AddNavigation(nav, ManagerPageId.Overview, "桌面", 1);
+        AddNavigation(nav, ManagerPageId.Pets, "桌宠", 2);
+        AddNavigation(nav, ManagerPageId.Characters, "角色", 3);
+        AddNavigation(nav, ManagerPageId.Interactions, "互动设置", 4);
+        AddNavigation(nav, ManagerPageId.Settings, "设置", 5);
+        content.Controls.Add(nav);
 
         SelectPage(ManagerPageId.Overview);
     }
 
-    private void AddNavigation(Panel nav, ManagerPageId pageId, string label)
+    private void AddNavigation(TableLayoutPanel nav, ManagerPageId pageId, string label, int column)
     {
         var button = UiTheme.CreateNavButton(label);
         button.Tag = pageId;
         button.IconSvg = UiMotifs.Icon(pageId switch { ManagerPageId.Overview => "home", ManagerPageId.Pets => "paw", ManagerPageId.Interactions => "heart", ManagerPageId.Settings => "settings", _ => "dog" });
         button.AccessibleName = $"导航到{label}";
         button.Click += (_, _) => SelectPage(pageId);
-        nav.Controls.Add(button);
+        nav.Controls.Add(button, column, 0);
         _navigation.Add(pageId, button);
     }
 
@@ -168,7 +138,7 @@ internal sealed class ManagerForm : Form
             _selectedPage = pageId;
             foreach (var pair in _navigation)
             {
-                pair.Value.DefaultBack = pair.Key == pageId ? Color.White : UiTheme.Sidebar;
+                pair.Value.DefaultBack = pair.Key == pageId ? UiTheme.DeskPaper : UiTheme.DeskEdge;
                 pair.Value.DefaultBorderColor = pair.Key == pageId ? UiTheme.Border : Color.Transparent;
                 pair.Value.ForeColor = pair.Key == pageId ? UiTheme.NavInk : UiTheme.Ink;
                 pair.Value.AccessibleDescription = pair.Key == pageId ? "当前页面" : string.Empty;

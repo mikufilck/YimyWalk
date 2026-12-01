@@ -17,7 +17,8 @@ internal sealed class CharacterFramePreview : UserControl
         BorderStyle = BorderStyle.None;
         MinimumSize = new Size(120, 120);
         Size = new Size(180, 180);
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+            ControlStyles.SupportsTransparentBackColor, true);
         Resize += (_, _) => Invalidate();
     }
 

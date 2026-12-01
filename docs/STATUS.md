@@ -1,3 +1,14 @@
+# 2026-12-01 咿米桌面场景与现场预览
+
+基线为 `0965fb1`。用户同意先做首页，并要求启动一只桌宠查看成果。视觉方向参考 VPet 的角色旁工具栏和 Rusty’s Retirement 的屏幕边沿构图，使用项目既有手绘原帧和程序绘制桌沿。
+
+- ① 代码已实现。主页展示当前桌宠及其状态，点击角色或「互动」打开喂食与走动操作。按宠物 ID 定位目标，移除后折叠。桌沿提供按需展开的创建数量和全局操作菜单，底部提供五页导航。
+- ② 构建通过。ManagerUiSmoke 与 DesktopInputSmoke 的 Release x64 构建均为 0 警告 / 0 错误。
+- ③ Core 测试通过。 `scripts/test-yimywalk.ps1` 实跑 Core 187 项和 App 24 项，0 失败、0 跳过。
+- ④ Windows 桌面已验证。单屏 144 DPI，默认 1680×1140 与最小 1440×960 五页布局检查通过。完整 ManagerUiSmoke 验证抽屉、创建 10 只及创建后折叠。真实鼠标验收输出 `MANAGER SCENE_PET_ACTIONS=PASS`、`RESULT PASS`，覆盖单只喂食、走动开关及全局菜单。实际预览启动日志为 `LIVE_PREVIEW PETS=1 MANAGER_VISIBLE=True`，进程窗口响应正常。Windows 桌面未验证多屏及系统 DPI 切换。
+
+证据在 `artifacts/tabletop-20261201/`，含构建、测试、布局、真实输入和预览日志，以及首页两种状态截图。可用 ManagerUiSmoke 的 `--live-preview` 重开，使用托盘退出。正式版发布记录见下一条。
+
 # 2026-11-03 v0.3.2 正式发布完成
 
 **发布结果**：[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v0.3.2) 已发布，`draft=false`、`prerelease=false`，并核对为 latest。发布提交 `589e10a88096c69200300526036c4fa2e2e0ffb4`，注解标签 v0.3.2 已推送，远端标签解引用指向该提交。GitHub Release ID `431811322`；本条仅补交接文档，不移动标签、不改发布附件。

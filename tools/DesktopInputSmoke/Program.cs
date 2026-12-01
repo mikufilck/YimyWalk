@@ -55,7 +55,7 @@ try
     Require(shellManager.ShowInTaskbar, "manager is a taskbar window");
     Require(shellManager.ClientSize.Width >= 1120 && shellManager.ClientSize.Height >= 720, "manager default size is reviewable");
     var navigationLabels = ButtonControls(shellManager).Select(button => button.Text).ToHashSet(StringComparer.Ordinal);
-    foreach (var label in new[] { "总览", "桌宠", "角色", "互动", "设置" })
+    foreach (var label in new[] { "桌面", "桌宠", "角色", "互动设置", "设置" })
         Require(navigationLabels.Contains(label), $"manager contains {label}");
     Require(Property(shellManager, "SelectedPage").ToString() == "Overview", "manager starts on overview");
     Invoke(hostType, host, "ShowManager");
@@ -342,11 +342,12 @@ try
     Require(!(bool)Property(host, "ExternalEventsEnabled"), "external event toggle disables feedback");
     Console.WriteLine("MANAGER EXTERNAL_EVENTS_TOGGLE=PASS");
     Invoke(manager.GetType(), manager, "SelectPage", Enum.Parse(pageType, "Overview"));
-    var feedButton = ButtonControls(manager).SingleOrDefault(button => button.Text == "喂食全部");
-    Require(feedButton is not null, "manager exposes feed-all entry");
-    var foodButton = ButtonControls(manager).SingleOrDefault(button => button.Text == "投放食物");
-    Require(foodButton is not null, "manager exposes virtual food entry");
-    ((IButtonControl)foodButton!).PerformClick();
+    var moreButton = ButtonControls(manager).Single(button => button.Visible && button.Text == "更多操作");
+    ClickSceneControl(moreButton);
+    var overviewPage = Descendants(manager).Single(control => control.Visible && control.GetType().Name == "OverviewPage");
+    var desktopMenu = (ContextMenuStrip)PrivateField(overviewPage, "_desktopMenu");
+    Require(desktopMenu.Visible, "more actions opens the desktop menu");
+    ClickMenuEntry(desktopMenu, "投放食物");
     Pump(50);
     Require((int)Property(host, "VirtualFoodCount") > 0, "virtual food entry creates a target");
     Console.WriteLine("MANAGER VIRTUAL_FOOD_CREATE=PASS");
@@ -386,10 +387,25 @@ try
     var feedPet = First(Property(windowsRegistry, "Windows"));
     var feedInstance = Property(feedPet, "Instance");
     WaitUntil(() => !string.Equals(State(feedInstance), "Fall", StringComparison.Ordinal), 5000, "feed pet reaches a feedable state");
-    ((IButtonControl)feedButton!).PerformClick();
+    ClickSceneControl(moreButton);
+    ClickMenuEntry(desktopMenu, "喂食全部");
     Pump(50);
     Require(string.Equals(State(feedInstance), "Eat", StringComparison.Ordinal), "feed-all entry starts eating state");
     Console.WriteLine("MANAGER FEED_ALL=PASS");
+    WaitUntil(() => State(feedInstance) == "Idle", 5000, "pet is ready for individual actions");
+    var scenePreview = Descendants(overviewPage).Single(control => control.Name == "SceneRolePreview");
+    ClickSceneControl(scenePreview);
+    var individualFeed = ButtonControls(overviewPage).Single(button => button.Visible && button.Text == "喂食");
+    ClickSceneControl(individualFeed);
+    Require(State(feedInstance) == "Eat", "the scene feeds its existing desktop pet");
+    var individualWalk = ButtonControls(overviewPage).Single(button => button.Visible && button.Text == "停止走动");
+    ClickSceneControl(individualWalk);
+    Require(Property(Property(feedInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Disabled"
+        && !(bool)Property(host, "IsPaused"), "scene walking toggle applies to one pet");
+    ClickSceneControl(individualWalk);
+    Require(Property(Property(feedInstance, "BehaviorOverrides"), "WalkOverride").ToString() == "Inherit",
+        "reenabling walking restores inheritance when the global default is enabled");
+    Console.WriteLine("MANAGER SCENE_PET_ACTIONS=PASS");
     Invoke(hostType, host, "ClearPets");
     Pump(50);
     manager.Close();
@@ -659,16 +675,28 @@ static void VerifyManagerFrameInput(Form manager)
 static void ClickTrayMenuItem(NotifyIcon icon, string text)
 {
     var menu = icon.ContextMenuStrip ?? throw new InvalidOperationException("tray menu is missing");
-    var item = menu.Items.Cast<ToolStripItem>().SingleOrDefault(candidate => candidate.Text == text)
-        ?? throw new InvalidOperationException($"tray menu item '{text}' is missing");
     var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
     menu.Show(new Point(area.Left + 30, area.Top + 30));
     Pump(50);
+    ClickMenuEntry(menu, text);
+    Console.WriteLine($"TRAY MENU_CLICK={text}");
+}
+
+static void ClickMenuEntry(ContextMenuStrip menu, string text)
+{
+    var item = menu.Items.Cast<ToolStripItem>().Single(candidate => candidate.Text == text);
     var point = menu.PointToScreen(new Point(item.Bounds.Left + item.Bounds.Width / 2, item.Bounds.Top + item.Bounds.Height / 2));
     Native.SetCursorPos(point.X, point.Y);
     Native.MouseClick();
     Pump(100);
-    Console.WriteLine($"TRAY MENU_CLICK={text}");
+}
+
+static void ClickSceneControl(Control control)
+{
+    var point = control.PointToScreen(new Point(control.Width / 2, control.Height / 2));
+    Native.SetCursorPos(point.X, point.Y);
+    Native.MouseClick();
+    Pump(100);
 }
 
 static IEnumerable<Control> Descendants(Control root)
