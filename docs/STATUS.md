@@ -1,3 +1,15 @@
+# 2026-12-05 架构复核与双语说明
+
+基线 `ad6352d`。中文版 README 删去食物行末的饱腹时长和台词。新增英文 README，双语说明与安全政策统一维护范围为 1.0.0 及以上。AR01–AR11 记录职责、源码和取舍。测试集中到修改收尾阶段的约定已写入指南。[架构复核](reviews/2026-12-05-architecture-review.md) · [AGENTS](../AGENTS.md)
+
+- ① 代码已实现。单会话统一拖拽与设置快照。单宠状态分组、显式切换，食物到达与消费使用同一距离。管理页接收命令与查询接口，食物和气泡共用被动窗口。隔离复现中，缺失角色被回退覆盖以及食物窗口异常暂停宿主均已修正。另有 80 字符角色目录可加载但写入默认设置失败的回归，三个角色 ID 入口现共用校验。
+- ② 构建通过。Windows Release x64 App、DesktopInputSmoke、DesktopSmoke、DesktopDisplaySmoke、ManagerUiSmoke 构建通过。
+- ③ Core 测试通过。`scripts/test-yimywalk.ps1` 实跑 Core 198 项、App 29 项，0 失败、0 跳过。基线分别为 195、25。新增回归包含实际控件回调、缺角色保存、食物窗口隔离和长角色名保存。
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI，最终 `desktop-input-smoke.ps1` 返回 `RESULT PASS`，覆盖暂停拖拽、失去捕获、右键菜单跟随、独立进程点击穿透、进食、全屏收起与手动隐藏优先级。两次中途复跑在静止按下阶段观测到光标离开注入点而终止。同轮 `desktop-smoke.ps1 -Landing` 完成窗口落脚与 1 / 10 / 50 / 100 创建清空。`ManagerUiSmoke` 常规模式和 `--visual-review` 核对五页默认与最小尺寸及双向翻页。
+- Windows 桌面未验证。`desktop-display-smoke.ps1` 确认 PerMonitorV2 与当前屏幕 DPI，双屏阶段返回 `UNVERIFIED TWO_EXTENDED_DISPLAYS_REQUIRED`。真实负坐标布局、系统 DPI 切换、独占全屏、睡眠唤醒与长时资源趋势均未验证。
+
+本地证据位于 `artifacts/architecture-review-20261205/`。已发布的 v1.0.0 附件由对应发布记录追踪。
+
 # 2026-12-02 GitHub 安全政策与私下报告
 
 基线 `b710cef`。新增 `.github/SECURITY.md`，安全修复面向最新正式版和默认分支。可用 GitHub 私下报告或发邮件至 `acgnforeign@foxmail.com`。README 增加入口。针对 `mikufilck/YimyWalk` 调用 GitHub REST API 启用私下报告，返回 `204 No Content`，随后读取确认 `enabled=true`。

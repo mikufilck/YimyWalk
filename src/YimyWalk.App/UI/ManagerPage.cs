@@ -1,4 +1,3 @@
-using YimyWalk.App.Host;
 using YimyWalk.App.UI.Controls;
 
 namespace YimyWalk.App.UI;
@@ -16,9 +15,8 @@ internal abstract class ManagerPage : UserControl
 {
     private readonly ManagerPageId _pageId;
 
-    protected ManagerPage(AppHost host, ManagerPageId pageId)
+    protected ManagerPage(ManagerPageId pageId)
     {
-        Host = host;
         _pageId = pageId;
         UiTheme.StylePage(this);
         BackColor = JournalStyle.For(pageId).Paper;
@@ -28,8 +26,6 @@ internal abstract class ManagerPage : UserControl
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         TabStop = true;
     }
-
-    protected AppHost Host { get; }
 
     public abstract string PageTitle { get; }
 

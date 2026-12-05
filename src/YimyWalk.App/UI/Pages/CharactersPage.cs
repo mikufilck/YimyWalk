@@ -1,4 +1,4 @@
-using YimyWalk.App.Host;
+using YimyWalk.App.Rendering;
 using YimyWalk.App.UI.Controls;
 
 namespace YimyWalk.App.UI.Pages;
@@ -14,9 +14,14 @@ internal sealed class CharactersPage : ManagerPage
     private readonly AntdUI.Button _setDefault = UiTheme.CreateButton("设为默认角色", primary: true);
     private bool _synchronizing;
 
-    public CharactersPage(AppHost host) : base(host, ManagerPageId.Characters)
+    private readonly IPetCommands _pets;
+    private readonly IAppQueries _queries;
+
+    public CharactersPage(IPetCommands pets, IAppQueries queries, FrameSurfaceCache cache) : base(ManagerPageId.Characters)
     {
-        _preview = new CharacterFramePreview(host.SurfaceCache) { Dock = DockStyle.Fill, MinimumSize = new Size(220, 220), BackColor = Color.Transparent };
+        _pets = pets;
+        _queries = queries;
+        _preview = new CharacterFramePreview(cache) { Dock = DockStyle.Fill, MinimumSize = new Size(220, 220), BackColor = Color.Transparent };
         _characters.SetColumns(("名称", .4f), ("角色 ID", .4f), ("默认", .2f));
 
         var layout = CreateRootLayout();
@@ -41,7 +46,7 @@ internal sealed class CharactersPage : ManagerPage
         _setDefault.Click += (_, _) =>
         {
             if (_characters.SelectedItems.Count == 0 || _characters.SelectedItems[0].Tag is not RoleChoice role) return;
-            Host.SetSelectedRole(role.Id);
+            _pets.SetSelectedRole(role.Id);
             _reloadStatus.Text = $"默认角色已设为 {role.DisplayName}。";
             RefreshCharacters();
             ShowSelectedRole();
@@ -123,12 +128,12 @@ internal sealed class CharactersPage : ManagerPage
         _synchronizing = true;
         try
         {
-            var current = Host.SelectedRoleId;
+            var current = _queries.SelectedRoleId;
             _characters.BeginUpdate();
             try
             {
                 _characters.Items.Clear();
-                foreach (var definition in Host.Catalog.Definitions.Values
+                foreach (var definition in _queries.CharacterDefinitions.Values
                     .OrderByDescending(definition => definition.Id.Equals(current, StringComparison.OrdinalIgnoreCase))
                     .ThenBy(definition => definition.Id, StringComparer.OrdinalIgnoreCase))
                 {
@@ -161,8 +166,8 @@ internal sealed class CharactersPage : ManagerPage
     {
         try
         {
-            var failures = Host.ReloadCharacters();
-            SetReloadStatus(Host.Catalog.Definitions.Count, failures.Count);
+            var failures = _pets.ReloadCharacters();
+            SetReloadStatus(_queries.CharacterDefinitions.Count, failures.Count);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
         {
@@ -173,7 +178,7 @@ internal sealed class CharactersPage : ManagerPage
     private void ShowSelectedRole()
     {
         var role = _characters.SelectedItems.Count > 0 ? _characters.SelectedItems[0].Tag as RoleChoice : null;
-        if (role is null || !Host.Catalog.TryGet(role.Id, out var definition))
+        if (role is null || !_queries.CharacterDefinitions.TryGetValue(role.Id, out var definition))
         {
             _roleName.Text = "没有可用角色";
             _roleId.Text = string.Empty;
@@ -184,7 +189,7 @@ internal sealed class CharactersPage : ManagerPage
 
         _roleName.Text = UiText.CharacterName(definition.DisplayName);
         _roleId.Text = $"角色 ID：{definition.Id}";
-        var isDefault = definition.Id.Equals(Host.SelectedRoleId, StringComparison.OrdinalIgnoreCase);
+        var isDefault = definition.Id.Equals(_queries.SelectedRoleId, StringComparison.OrdinalIgnoreCase);
         _setDefault.Text = isDefault ? "当前默认" : "设为默认角色";
         _setDefault.Enabled = !isDefault;
         _preview.ShowIdleFrame(definition);
@@ -192,11 +197,11 @@ internal sealed class CharactersPage : ManagerPage
 
     private bool NeedsCharacterRefresh()
     {
-        if (_characters.Items.Count != Host.Catalog.Definitions.Count) return true;
+        if (_characters.Items.Count != _queries.CharacterDefinitions.Count) return true;
         return _characters.Items.Cast<ListViewItem>().Any(item => item.Tag is not RoleChoice role
-            || !Host.Catalog.TryGet(role.Id, out var definition)
+            || !_queries.CharacterDefinitions.TryGetValue(role.Id, out var definition)
             || role.DisplayName != UiText.CharacterName(definition.DisplayName)
-            || item.SubItems[2].Text != (role.Id.Equals(Host.SelectedRoleId, StringComparison.OrdinalIgnoreCase) ? "当前" : string.Empty));
+            || item.SubItems[2].Text != (role.Id.Equals(_queries.SelectedRoleId, StringComparison.OrdinalIgnoreCase) ? "当前" : string.Empty));
     }
 
     private sealed record RoleChoice(string Id, string DisplayName);

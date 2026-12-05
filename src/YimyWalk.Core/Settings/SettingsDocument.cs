@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using YimyWalk.Core.Characters;
 
 namespace YimyWalk.Core.Settings;
 
@@ -45,10 +46,7 @@ public sealed record SettingsDocument
     {
         if (SchemaVersion != CurrentSchemaVersion)
             return Fail($"schemaVersion must be {CurrentSchemaVersion}", out error);
-        if (string.IsNullOrWhiteSpace(SelectedRoleId) || SelectedRoleId.Length > 64
-            || SelectedRoleId.Contains(Path.DirectorySeparatorChar)
-            || SelectedRoleId.Contains(Path.AltDirectorySeparatorChar)
-            || SelectedRoleId is "." or "..")
+        if (!CharacterLoader.IsValidRoleId(SelectedRoleId))
             return Fail("selectedRoleId must be a valid role id", out error);
         if (!IsInRange(Scale, MinScale, MaxScale))
             return Fail($"scale must be between {MinScale} and {MaxScale}", out error);

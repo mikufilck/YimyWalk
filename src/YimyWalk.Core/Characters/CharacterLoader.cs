@@ -23,6 +23,10 @@ public static class CharacterLoader
     public const int MaxDialogueLines = 1_000;
     public const int MaxDialogueLineLength = 500;
 
+    internal static bool IsValidRoleId(string? id)
+        => !string.IsNullOrWhiteSpace(id) && id.Length <= 255
+            && id is not ("." or "..") && id.AsSpan().IndexOfAny('/', '\\', '\0') < 0;
+
     public static CharacterDefinition LoadDirectory(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory))
@@ -33,6 +37,8 @@ public static class CharacterLoader
             throw new CharacterLoadException(fullDirectory, "directory does not exist");
 
         var id = new DirectoryInfo(fullDirectory).Name;
+        if (!IsValidRoleId(id))
+            throw new CharacterLoadException(fullDirectory, "directory name must be a valid role id");
         var spritePath = Path.Combine(fullDirectory, "sprite.png");
         if (!File.Exists(spritePath))
             throw new CharacterLoadException(fullDirectory, "sprite.png is missing");

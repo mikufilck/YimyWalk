@@ -1,4 +1,3 @@
-using YimyWalk.App.Host;
 using YimyWalk.App.Settings;
 using YimyWalk.App.UI.Controls;
 
@@ -15,8 +14,13 @@ internal sealed class SettingsPage : ManagerPage
     private readonly AntdUI.Button _retry = UiTheme.CreateButton("重试保存");
     private bool _syncing;
 
-    public SettingsPage(AppHost host) : base(host, ManagerPageId.Settings)
+    private readonly ISettingsCommands _settings;
+    private readonly IAppQueries _queries;
+
+    public SettingsPage(ISettingsCommands settings, IAppQueries queries) : base(ManagerPageId.Settings)
     {
+        _settings = settings;
+        _queries = queries;
         var layout = CreateRootLayout();
         AddHeading(layout, "设置");
         var display = new SettingRows(228);
@@ -43,14 +47,14 @@ internal sealed class SettingsPage : ManagerPage
         spread.Controls.Add(new JournalNote(note, Color.FromArgb(254, 255, 253), Color.FromArgb(145, 203, 210), -6), 0, 0);
         spread.Controls.Add(new SettingsSketch(), 1, 0);
         AddRow(layout, spread);
-        _retry.Click += (_, _) => Host.RetrySettingsSave();
-        _scale.ValueChanged += (_, _) => { if (!_syncing) Host.GlobalScale = (float)_scale.Value; };
+        _retry.Click += (_, _) => _settings.RetrySettingsSave();
+        _scale.ValueChanged += (_, _) => { if (!_syncing) _settings.GlobalScale = (float)_scale.Value; };
         _display.SelectedIndexChanged += (_, _) =>
         {
-            if (!_syncing && _display.SelectedValue is DisplayChoice choice) Host.SetPreferredDisplay(choice.Id);
+            if (!_syncing && _display.SelectedValue is DisplayChoice choice) _settings.SetPreferredDisplay(choice.Id);
         };
-        _landing.CheckedChanged += (_, _) => { if (!_syncing) Host.WindowLandingEnabled = _landing.Checked; };
-        _fullscreen.CheckedChanged += (_, _) => { if (!_syncing) Host.HideInFullscreen = _fullscreen.Checked; };
+        _landing.CheckedChanged += (_, _) => { if (!_syncing) _settings.WindowLandingEnabled = _landing.Checked; };
+        _fullscreen.CheckedChanged += (_, _) => { if (!_syncing) _settings.HideInFullscreen = _fullscreen.Checked; };
     }
 
     private sealed class SettingsSketch : Panel
@@ -101,15 +105,15 @@ internal sealed class SettingsPage : ManagerPage
         _syncing = true;
         try
         {
-            _scale.Value = (decimal)Host.GlobalScale; _landing.Checked = Host.WindowLandingEnabled;
-            _fullscreen.Checked = Host.HideInFullscreen;
+            _scale.Value = (decimal)_settings.GlobalScale; _landing.Checked = _settings.WindowLandingEnabled;
+            _fullscreen.Checked = _settings.HideInFullscreen;
             RefreshDisplaysIfNeeded();
-            RefreshStatus($"设置：{UiText.SaveStateLabel(Host.SettingsSaveState)}");
-            var load = Host.SettingsLoad.Diagnostic;
+            RefreshStatus($"设置：{UiText.SaveStateLabel(_queries.SettingsSaveState)}");
+            var load = _queries.SettingsLoad.Diagnostic;
             var firstRun = load == "主设置文件：文件不存在；备份设置文件：文件不存在" || load == "设置文件不存在，已使用默认值";
-            _diagnostic.Text = Host.SettingsSaveError is { Length: > 0 } error ? $"保存失败：{error}"
+            _diagnostic.Text = _queries.SettingsSaveError is { Length: > 0 } error ? $"保存失败：{error}"
                 : firstRun || string.IsNullOrWhiteSpace(load) ? ""
-                : Host.SettingsLoad.UsedBackup ? $"已从备份恢复设置。{load}" : load;
+                : _queries.SettingsLoad.UsedBackup ? $"已从备份恢复设置。{load}" : load;
             _diagnostic.Visible = _diagnostic.Text.Length > 0;
         }
         finally { _syncing = false; }
@@ -117,19 +121,19 @@ internal sealed class SettingsPage : ManagerPage
     public void RefreshStatus(string status)
     {
         _status.Text = status;
-        _retry.Enabled = _retry.Visible = Host.SettingsSaveState == SettingsSaveState.Failed;
+        _retry.Enabled = _retry.Visible = _queries.SettingsSaveState == SettingsSaveState.Failed;
     }
     private void RefreshDisplaysIfNeeded()
     {
-        var expected = new[] { (string?)null }.Concat(Host.Displays.Select(d => (string?)d.Id.Value)).ToArray();
+        var expected = new[] { (string?)null }.Concat(_queries.Displays.Select(d => (string?)d.Id.Value)).ToArray();
         if (!expected.SequenceEqual(_display.Items.Cast<DisplayChoice>().Select(c => c.Id), StringComparer.OrdinalIgnoreCase))
         {
             _display.Items.Clear(); _display.Items.Add(new DisplayChoice(null, "跟随系统"));
-            foreach (var display in Host.Displays)
+            foreach (var display in _queries.Displays)
                 _display.Items.Add(new DisplayChoice(display.Id.Value, $"{display.Id.Value} {(display.IsPrimary ? "（主显示器）" : "")}"));
         }
         for (var i = 0; i < _display.Items.Count; i++)
-            if (_display.Items[i] is DisplayChoice c && string.Equals(c.Id, Host.PreferredDisplayId, StringComparison.OrdinalIgnoreCase))
+            if (_display.Items[i] is DisplayChoice c && string.Equals(c.Id, _queries.PreferredDisplayId, StringComparison.OrdinalIgnoreCase))
             { _display.SelectedIndex = i; return; }
         if (_display.Items.Count > 0) _display.SelectedIndex = 0;
     }

@@ -1,3 +1,4 @@
+using YimyWalk.Core.Characters;
 using YimyWalk.Core.Simulation;
 
 namespace YimyWalk.Core.Settings;
@@ -9,8 +10,7 @@ public sealed record PetRosterEntry(string RoleId, float? ScaleOverride, PetBeha
             pet.BehaviorOverrides == PetBehaviorOverrides.Inherit ? null : pet.BehaviorOverrides);
 
     internal bool IsValid()
-        => !string.IsNullOrWhiteSpace(RoleId) && RoleId.Length <= 255
-            && RoleId is not ("." or "..") && RoleId.IndexOfAny(['/', '\\', '\0']) < 0
+        => CharacterLoader.IsValidRoleId(RoleId)
             && (ScaleOverride is not { } scale || SettingsDocument.IsInRange(scale, SettingsDocument.MinScale, SettingsDocument.MaxScale))
             && (BehaviorOverrides is not { } behavior || IsValid(behavior));
 

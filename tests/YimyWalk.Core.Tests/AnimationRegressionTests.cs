@@ -54,13 +54,13 @@ public sealed class AnimationRegressionTests
         pet.StartWalking(FacingDirection.Right);
         Assert.Equal(0, pet.AnimationTime);
         var engine = Engine();
-        for (var i = 0; i < 10; i++) engine.Tick(pet, .05);
+        for (var i = 0; i < 10; i++) engine.Tick(pet, QuietSettings, .05);
         Assert.True(pet.AnimationTime > 0);
         engine.BeginDrag(pet);
         Assert.Equal(0, pet.AnimationTime);
         engine.ReleaseDrag(pet, new Vector2(0, -400));
         Assert.Equal(0, pet.AnimationTime);
-        pet.State = PetState.Idle;
+        pet.TransitionTo(PetState.Idle);
         pet.AnimationTime = 123;
         Assert.True(pet.Feed());
         Assert.Equal(0, pet.AnimationTime);
@@ -76,8 +76,7 @@ public sealed class AnimationRegressionTests
         var pet = new PetInstance(definition, new(200, 900));
         pet.StartWalking(FacingDirection.Right);
         var engine = Engine();
-        engine.GlobalScale = scale;
-        for (var i = 0; i < 25; i++) engine.Tick(pet, dt);
+        for (var i = 0; i < 25; i++) engine.Tick(pet, QuietSettings with { GlobalScale = scale }, dt);
         var distance = pet.FootPosition.X - 200;
         var cycles = pet.AnimationTime * definition.Animation.WalkFps / definition.Animation.WalkFrames.Count;
         Assert.Equal(distance / (100 * scale), cycles, 3);
@@ -101,7 +100,7 @@ public sealed class AnimationRegressionTests
         {
             var previous = pet.State;
             var y = pet.FootPosition.Y;
-            engine.Tick(pet, dt);
+            engine.Tick(pet, QuietSettings, dt);
             frames.Add(definition.SelectFrame(pet.GetFrameKind(), pet.AnimationTime).Index);
             sawApexMove |= previous == PetState.Apex && pet.FootPosition.Y > y;
         }
@@ -129,7 +128,7 @@ public sealed class AnimationRegressionTests
         var pet = new PetInstance(definition, new(3998, 900));
         pet.StartWalking(FacingDirection.Right);
         var engine = Engine();
-        engine.Tick(pet, .1);
+        engine.Tick(pet, QuietSettings, .1);
         Assert.Equal(4, pet.FootPosition.X, 3);
         Assert.Equal(.03f, pet.AnimationTime, 4); // six actual pixels, not 3994
     }
@@ -166,7 +165,14 @@ public sealed class AnimationRegressionTests
         finally { TestSpriteFactory.DeleteFixture(directory); }
     }
 
-    private static PetEngine Engine() => new(new Surface(), new Random()) { JumpDesire = 0, WindowJumpDesire = 0, ClimbDesire = 0 };
+    private static PetEngine Engine() => new(new Surface(), new Random());
+
+    private static readonly PetRuntimeSettings QuietSettings = new()
+    {
+        JumpDesire = 0,
+        WindowJumpDesire = 0,
+        ClimbDesire = 0
+    };
     private sealed class Surface : IWorldSurface { public WorldRect WorkingArea => new(0, 0, 4000, 900); public bool IsValid => true; }
     private sealed class Random : IRandomSource { public double NextDouble() => .5; public int Next(int minInclusive, int maxExclusive) => minInclusive; }
 }

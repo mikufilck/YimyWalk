@@ -1,4 +1,4 @@
-using YimyWalk.App.Host;
+using YimyWalk.App.Rendering;
 using YimyWalk.App.UI.Controls;
 using YimyWalk.Core.Simulation;
 
@@ -32,9 +32,18 @@ internal sealed class PetsPage : ManagerPage
     private bool _syncing;
     private bool _bindingList;
 
-    public PetsPage(AppHost host) : base(host, ManagerPageId.Pets)
+    private readonly IPetCommands _pets;
+    private readonly ISceneCommands _scene;
+    private readonly ISettingsCommands _settings;
+    private readonly IAppQueries _queries;
+
+    public PetsPage(IPetCommands pets, ISceneCommands scene, ISettingsCommands settings, IAppQueries queries, FrameSurfaceCache cache) : base(ManagerPageId.Pets)
     {
-        _preview = new CharacterFramePreview(host.SurfaceCache) { Dock = DockStyle.Fill };
+        _pets = pets;
+        _scene = scene;
+        _settings = settings;
+        _queries = queries;
+        _preview = new CharacterFramePreview(cache) { Dock = DockStyle.Fill };
         _list.SetColumns(("编号", .36f), ("角色", .4f), ("状态", .24f));
         _walkOverride.Items.AddRange(new object[] { "跟随全局", "开启", "关闭" });
         _dialogueOverride.Items.AddRange(new object[] { "跟随全局", "开启", "关闭" });
@@ -66,18 +75,18 @@ internal sealed class PetsPage : ManagerPage
         _scale.ValueChanged += (_, _) =>
         {
             if (_syncing || _editingId is not { } id) return;
-            Host.SetPetScaleOverride(id, _scale.OverrideValue);
+            _pets.SetPetScaleOverride(id, _scale.OverrideValue);
             RefreshFromHost();
         };
         _remove.Click += (_, _) =>
         {
-            if (_editingId is { } id) Host.RemovePet(id);
+            if (_editingId is { } id) _pets.RemovePet(id);
             RefreshFromHost();
         };
         _reset.Click += (_, _) =>
         {
             if (_editingId is not { } id) return;
-            Host.ResetPetOverrides(id);
+            _pets.ResetPetOverrides(id);
             RefreshFromHost();
             SetOperation("已恢复为全局设置。");
         };
@@ -88,7 +97,7 @@ internal sealed class PetsPage : ManagerPage
     public override void RefreshFromHost()
     {
         if (_bindingList) return;
-        _projection.Refresh(Host.CapturePets());
+        _projection.Refresh(_queries.CapturePets());
         ApplyProjectionToList();
         ShowSelectedPet();
     }
@@ -245,15 +254,15 @@ internal sealed class PetsPage : ManagerPage
         {
             if (changedTarget || !_walkOverride.ContainsFocus) _walkOverride.SelectedIndex = (int)pet.BehaviorOverrides.WalkOverride;
             if (changedTarget || !_dialogueOverride.ContainsFocus) _dialogueOverride.SelectedIndex = (int)pet.BehaviorOverrides.DialogueOverride;
-            _scale.Bind(pet.InstanceId, pet.ScaleOverride, Host.GlobalScale);
-            _activity.Bind(pet.InstanceId, pet.BehaviorOverrides.ActivityRateOverride, Host.ActivityRate);
-            _jumpDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.JumpDesireOverride, Host.JumpDesire);
-            _climbDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.ClimbDesireOverride, Host.ClimbDesire);
-            _windowJumpDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.WindowJumpDesireOverride, Host.WindowJumpDesire);
+            _scale.Bind(pet.InstanceId, pet.ScaleOverride, _settings.GlobalScale);
+            _activity.Bind(pet.InstanceId, pet.BehaviorOverrides.ActivityRateOverride, _settings.ActivityRate);
+            _jumpDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.JumpDesireOverride, _settings.JumpDesire);
+            _climbDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.ClimbDesireOverride, _settings.ClimbDesire);
+            _windowJumpDesire.Bind(pet.InstanceId, pet.BehaviorOverrides.WindowJumpDesireOverride, _settings.WindowJumpDesire);
         }
         finally { _syncing = false; }
-        _walkSource.Text = InstanceSettingState.WalkSource(pet.BehaviorOverrides, Host.DefaultWalkEnabled, Host.IsPaused);
-        _dialogueSource.Text = InstanceSettingState.DialogueSource(pet.BehaviorOverrides, Host.DefaultDialogueEnabled, Host.DialogueEnabled);
+        _walkSource.Text = InstanceSettingState.WalkSource(pet.BehaviorOverrides, _settings.DefaultWalkEnabled, _scene.IsPaused);
+        _dialogueSource.Text = InstanceSettingState.DialogueSource(pet.BehaviorOverrides, _settings.DefaultDialogueEnabled, _settings.DialogueEnabled);
         _walkSource.Visible = _walkSource.Text.Length > 0;
         _dialogueSource.Visible = _dialogueSource.Text.Length > 0;
     }
@@ -271,8 +280,8 @@ internal sealed class PetsPage : ManagerPage
 
     private void ApplyBehaviorChange(Func<PetBehaviorOverrides, PetBehaviorOverrides> change)
     {
-        if (_syncing || _editingId is not { } id || Host.FindPet(id) is not { } pet) return;
-        Host.SetPetBehaviorOverrides(id, change(pet.BehaviorOverrides));
+        if (_syncing || _editingId is not { } id || _queries.FindPetBehavior(id) is not { } overrides) return;
+        _pets.SetPetBehaviorOverrides(id, change(overrides));
         RefreshFromHost();
     }
 

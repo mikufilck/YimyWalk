@@ -1,4 +1,3 @@
-using YimyWalk.App.Host;
 using YimyWalk.App.UI.Controls;
 
 namespace YimyWalk.App.UI.Pages;
@@ -16,8 +15,11 @@ internal sealed class InteractionsPage : ManagerPage
     private readonly AntdUI.InputNumber _windowJumpDesire = UiTheme.CreateInputNumber(0m, 100m, 1m, 0, 120);
     private bool _syncing;
 
-    public InteractionsPage(AppHost host) : base(host, ManagerPageId.Interactions)
+    private readonly ISettingsCommands _settings;
+
+    public InteractionsPage(ISettingsCommands settings) : base(ManagerPageId.Interactions)
     {
+        _settings = settings;
         var layout = CreateRootLayout();
         AddHeading(layout, "互动", "设置桌宠的默认行为，单只桌宠可在「桌宠」页调整。");
         var pair = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 1 };
@@ -44,15 +46,15 @@ internal sealed class InteractionsPage : ManagerPage
             Margin = new Padding(10, 15, 0, 0)
         }, 1, 0);
         AddRow(layout, pair);
-        _walk.CheckedChanged += (_, _) => { if (!_syncing) Host.DefaultWalkEnabled = _walk.Checked; };
-        _defaultDialogue.CheckedChanged += (_, _) => { if (!_syncing) Host.DefaultDialogueEnabled = _defaultDialogue.Checked; };
-        _dialogueGate.CheckedChanged += (_, _) => { if (!_syncing) Host.DialogueEnabled = _dialogueGate.Checked; };
-        _hunger.CheckedChanged += (_, _) => { if (!_syncing) Host.HungerEnabled = _hunger.Checked; };
-        _external.CheckedChanged += (_, _) => { if (!_syncing) Host.ExternalEventsEnabled = _external.Checked; };
-        _activity.ValueChanged += (_, _) => { if (!_syncing) Host.ActivityRate = (float)_activity.Value; };
-        _jumpDesire.ValueChanged += (_, _) => { if (!_syncing) Host.JumpDesire = (float)_jumpDesire.Value / 100f; };
-        _climbDesire.ValueChanged += (_, _) => { if (!_syncing) Host.ClimbDesire = (float)_climbDesire.Value / 100f; };
-        _windowJumpDesire.ValueChanged += (_, _) => { if (!_syncing) Host.WindowJumpDesire = (float)_windowJumpDesire.Value / 100f; };
+        _walk.CheckedChanged += (_, _) => { if (!_syncing) _settings.DefaultWalkEnabled = _walk.Checked; };
+        _defaultDialogue.CheckedChanged += (_, _) => { if (!_syncing) _settings.DefaultDialogueEnabled = _defaultDialogue.Checked; };
+        _dialogueGate.CheckedChanged += (_, _) => { if (!_syncing) _settings.DialogueEnabled = _dialogueGate.Checked; };
+        _hunger.CheckedChanged += (_, _) => { if (!_syncing) _settings.HungerEnabled = _hunger.Checked; };
+        _external.CheckedChanged += (_, _) => { if (!_syncing) _settings.ExternalEventsEnabled = _external.Checked; };
+        _activity.ValueChanged += (_, _) => { if (!_syncing) _settings.ActivityRate = (float)_activity.Value; };
+        _jumpDesire.ValueChanged += (_, _) => { if (!_syncing) _settings.JumpDesire = (float)_jumpDesire.Value / 100f; };
+        _climbDesire.ValueChanged += (_, _) => { if (!_syncing) _settings.ClimbDesire = (float)_climbDesire.Value / 100f; };
+        _windowJumpDesire.ValueChanged += (_, _) => { if (!_syncing) _settings.WindowJumpDesire = (float)_windowJumpDesire.Value / 100f; };
     }
     public override string PageTitle => "互动";
     public override void RefreshFromHost()
@@ -60,10 +62,10 @@ internal sealed class InteractionsPage : ManagerPage
         _syncing = true;
         try
         {
-            _walk.Checked = Host.DefaultWalkEnabled; _defaultDialogue.Checked = Host.DefaultDialogueEnabled;
-            _dialogueGate.Checked = Host.DialogueEnabled; _hunger.Checked = Host.HungerEnabled; _external.Checked = Host.ExternalEventsEnabled;
-            _activity.Value = (decimal)Host.ActivityRate; _jumpDesire.Value = (decimal)(Host.JumpDesire * 100f);
-            _climbDesire.Value = (decimal)(Host.ClimbDesire * 100f); _windowJumpDesire.Value = (decimal)(Host.WindowJumpDesire * 100f);
+            _walk.Checked = _settings.DefaultWalkEnabled; _defaultDialogue.Checked = _settings.DefaultDialogueEnabled;
+            _dialogueGate.Checked = _settings.DialogueEnabled; _hunger.Checked = _settings.HungerEnabled; _external.Checked = _settings.ExternalEventsEnabled;
+            _activity.Value = (decimal)_settings.ActivityRate; _jumpDesire.Value = (decimal)(_settings.JumpDesire * 100f);
+            _climbDesire.Value = (decimal)(_settings.ClimbDesire * 100f); _windowJumpDesire.Value = (decimal)(_settings.WindowJumpDesire * 100f);
         }
         finally { _syncing = false; }
     }

@@ -20,17 +20,18 @@ public sealed class WindowJumpRegressionTests
             var world = new World(floor, new WindowSurfaceCandidate("high", new(200, top, 1500, top + 200), true, false, false, false));
             var left = 200 + definition.Anchor.X * scale + 4;
             var pet = Walker(definition, new(left - 40, floor));
-            var engine = new PetEngine(world, new ZeroRandom()) { JumpDesire = 1, WindowJumpDesire = 1, GlobalScale = scale, ClimbDesire = 0 };
-            engine.Tick(pet, .01);
+            var engine = new PetEngine(world, new ZeroRandom());
+            var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 1, GlobalScale = scale, ClimbDesire = 0 };
+            engine.Tick(pet, engineSettings, .01);
             Assert.Equal(PetState.JumpCharge, pet.State);
             Assert.Equal(FrameKind.Jump, pet.GetFrameKind());
             var start = pet.FootPosition;
-            engine.Tick(pet, .1);
+            engine.Tick(pet, engineSettings, .1);
             Assert.Equal(start, pet.FootPosition);
             var sawJump = false;
             for (var i = 0; i < 800 && pet.State != PetState.Idle; i++)
             {
-                engine.Tick(pet, dt);
+                engine.Tick(pet, engineSettings, dt);
                 sawJump |= pet.State == PetState.Jump;
                 Assert.InRange(Math.Abs(pet.Velocity.X), 0, 60);
             }
@@ -99,16 +100,17 @@ public sealed class WindowJumpRegressionTests
             new("support", new(100, 600, 1000, 800), true, false, false, false),
             new("destination", new(510, 400, 1000, 580), true, false, false, false)];
         var pet = Walker(definition, new(500, 600));
-        var engine = new PetEngine(new World(1080, windows), new ZeroRandom()) { WindowJumpDesire = 1, JumpDesire = 0 };
-        engine.Tick(pet, .01);
+        var engine = new PetEngine(new World(1080, windows), new ZeroRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { WindowJumpDesire = 1, JumpDesire = 0 };
+        engine.Tick(pet, engineSettings, .01);
         Assert.Equal(PetState.JumpCharge, pet.State);
-        for (var i = 0; i < 500 && pet.State != PetState.Idle; i++) engine.Tick(pet, .016);
+        for (var i = 0; i < 500 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, .016);
         Assert.Equal(400, pet.FootPosition.Y, 2);
     }
 
     private static PetInstance Walker(CharacterDefinition definition, Vector2 position)
     {
-        var pet = new PetInstance(definition, position) { AutonomousTimersInitialized = true, ClimbAttemptDelay = 999 };
+        var pet = new PetInstance(definition, position) { Autonomy = new() { TimersInitialized = true, ClimbAttemptDelay = 999 } };
         pet.StartWalking(FacingDirection.Right);
         return pet;
     }

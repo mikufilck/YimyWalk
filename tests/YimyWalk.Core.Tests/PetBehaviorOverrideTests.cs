@@ -79,21 +79,22 @@ public sealed class PetBehaviorOverrideTests
         {
             BehaviorOverrides = new PetBehaviorOverrides(WalkOverride: BooleanOverride.Disabled)
         };
-        var engine = new PetEngine(new TestSurface(), new FixedRandom())
+        var engine = new PetEngine(new TestSurface(), new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             DefaultWalkEnabled = true
         };
 
         for (var i = 0; i < 100 && pet.State == PetState.Fall; i++)
-            engine.Tick(pet, 0.1);
+            engine.Tick(pet, engineSettings, 0.1);
         for (var i = 0; i < 100; i++)
-            engine.Tick(pet, 0.1);
+            engine.Tick(pet, engineSettings, 0.1);
 
         Assert.NotEqual(PetState.Walk, pet.State);
         engine.BeginDrag(pet);
         engine.SetDraggedFootPosition(pet, new Vector2(300, 300));
         engine.ReleaseDrag(pet, new Vector2(0, 300));
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Fall, pet.State);
         Assert.True(pet.FootPosition.Y > 300);
     }

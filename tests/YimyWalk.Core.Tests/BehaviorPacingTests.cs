@@ -13,11 +13,11 @@ public sealed class BehaviorPacingTests
         var pet = new PetInstance(definition, new Vector2(200, 720));
         var engine = Engine();
 
-        for (var i = 0; i < 30 && pet.State != PetState.Idle; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 30 && pet.State != PetState.Idle; i++) engine.Tick(pet, QuietSettings, 0.1);
         Assert.Equal(PetState.Idle, pet.State);
 
         pet.StartWalking(FacingDirection.Right, 0.3f);
-        for (var i = 0; i < 6; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 6; i++) engine.Tick(pet, QuietSettings, 0.1);
 
         Assert.Equal(PetState.Idle, pet.State);
         Assert.Equal(0, pet.Velocity.X);
@@ -30,13 +30,13 @@ public sealed class BehaviorPacingTests
         var pet = new PetInstance(definition, new Vector2(200, 720));
         var engine = Engine();
 
-        for (var i = 0; i < 30 && pet.State != PetState.Idle; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 30 && pet.State != PetState.Idle; i++) engine.Tick(pet, QuietSettings, 0.1);
         Assert.Equal(PetState.Idle, pet.State);
 
         var elapsed = 0f;
         for (var i = 0; i < 20 && pet.State != PetState.Walk; i++)
         {
-            engine.Tick(pet, 0.02);
+            engine.Tick(pet, QuietSettings, 0.02);
             elapsed += 0.02f;
         }
 
@@ -63,24 +63,25 @@ public sealed class BehaviorPacingTests
     public void SatietyStartsWalkingEarlierAndIncreasesJumpChanceWithoutOverridingZero()
     {
         using var definition = Configured(idleSeconds: 1f, walkSeconds: 5f);
-        var hungry = new PetInstance(definition, new Vector2(200, 720)) { State = PetState.Idle };
-        var full = new PetInstance(definition, new Vector2(350, 720)) { State = PetState.Idle };
+        var hungry = new PetInstance(definition, new Vector2(200, 720));
+        hungry.TransitionTo(PetState.Idle);
+        var full = new PetInstance(definition, new Vector2(350, 720));
+        full.TransitionTo(PetState.Idle);
         Assert.True(full.Feed());
-        full.State = PetState.Idle;
+        full.TransitionTo(PetState.Idle);
         var engine = Engine();
-        for (var i = 0; i < 7; i++) engine.Tick(new[] { hungry, full }, 0.1);
+        for (var i = 0; i < 7; i++) engine.Tick(new[] { hungry, full }, QuietSettings, 0.1);
         Assert.Equal(PetState.Idle, hungry.State);
         Assert.Equal(PetState.Walk, full.State);
-        Assert.Equal(5f, full.WalkTargetSeconds);
+        Assert.Equal(5f, full.Autonomy.WalkTargetSeconds);
 
         hungry.StartWalking(FacingDirection.Right);
-        hungry.JumpAttemptDelay = full.JumpAttemptDelay = 0;
-        engine.Tick(full, 0.1);
+        hungry.Autonomy.JumpAttemptDelay = full.Autonomy.JumpAttemptDelay = 0;
+        engine.Tick(full, QuietSettings, 0.1);
         Assert.Equal(PetState.Walk, full.State);
 
-        engine.JumpDesire = .4f;
-        full.JumpAttemptDelay = 0;
-        engine.Tick(new[] { hungry, full }, 0.1);
+        full.Autonomy.JumpAttemptDelay = 0;
+        engine.Tick(new[] { hungry, full }, QuietSettings with { JumpDesire = .4f }, 0.1);
         Assert.Equal(PetState.Walk, hungry.State);
         Assert.Equal(PetState.JumpCharge, full.State);
     }
@@ -106,7 +107,9 @@ public sealed class BehaviorPacingTests
         finally { TestSpriteFactory.DeleteFixture(directory); }
     }
 
-    private static PetEngine Engine() => new(new Surface(), new FixedRandom())
+    private static PetEngine Engine() => new(new Surface(), new FixedRandom());
+
+    private static readonly PetRuntimeSettings QuietSettings = new()
     {
         JumpDesire = 0,
         WindowJumpDesire = 0,

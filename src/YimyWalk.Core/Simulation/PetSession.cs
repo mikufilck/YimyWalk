@@ -21,14 +21,7 @@ public sealed class PetSession : IDisposable
 
     public int? HardLimit { get; }
     public bool IsPaused { get; private set; }
-    public bool HungerEnabled { get => _engine.HungerEnabled; set => _engine.HungerEnabled = value; }
-    public float NeedRate { get => _engine.NeedRate; set => _engine.NeedRate = float.IsFinite(value) ? Math.Clamp(value, 0f, 4f) : 1f; }
-    public bool DefaultWalkEnabled { get => _engine.DefaultWalkEnabled; set => _engine.DefaultWalkEnabled = value; }
-    public float ActivityRate { get => _engine.ActivityRate; set => _engine.ActivityRate = float.IsFinite(value) ? Math.Clamp(value, 0.1f, 4f) : 1f; }
-    public float JumpDesire { get => _engine.JumpDesire; set => _engine.JumpDesire = ClampDesire(value); }
-    public float ClimbDesire { get => _engine.ClimbDesire; set => _engine.ClimbDesire = ClampDesire(value); }
-    public float WindowJumpDesire { get => _engine.WindowJumpDesire; set => _engine.WindowJumpDesire = ClampDesire(value); }
-    public float GlobalScale { get => _engine.GlobalScale; set => _engine.GlobalScale = ClampScale(value); }
+    public PetRuntimeSettings Settings { get; private set; } = PetRuntimeSettings.Defaults;
     public int ActiveCount => _instances.Count;
     public IWorldSurface Surface => _engine.Surface;
     public VirtualFoodSystem VirtualFood { get; } = new();
@@ -113,18 +106,42 @@ public sealed class PetSession : IDisposable
     public void Tick(double deltaSeconds)
     {
         if (IsPaused) return;
+        var settings = Settings;
         var pets = Instances;
-        VirtualFood.Prepare(pets, DefaultWalkEnabled);
+        VirtualFood.Prepare(pets, settings.DefaultWalkEnabled);
         foreach (var pet in pets)
         {
-            try { _engine.Tick(pet, deltaSeconds); }
+            try { _engine.Tick(pet, settings, deltaSeconds); }
             catch (Exception error) when (InstanceFaulted is not null && error is not OutOfMemoryException)
             {
                 Remove(pet.InstanceId);
                 InstanceFaulted?.Invoke(pet, error);
             }
         }
-        VirtualFood.Tick(Instances, deltaSeconds, DefaultWalkEnabled);
+        VirtualFood.Tick(Instances, deltaSeconds, settings.DefaultWalkEnabled);
+    }
+
+    public void ApplySettings(PetRuntimeSettings settings)
+        => Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+
+    // Pause freezes simulation ticks. Direct mouse gestures remain available.
+    public bool BeginDrag(Guid id)
+    {
+        if (!_instances.TryGetValue(id, out var entry)) return false;
+        _engine.BeginDrag(entry.Pet);
+        return true;
+    }
+
+    public void MoveDraggedPet(Guid id, Vector2 footPosition)
+    {
+        if (_instances.TryGetValue(id, out var entry) && entry.Pet.IsDragging)
+            _engine.SetDraggedFootPosition(entry.Pet, footPosition);
+    }
+
+    public void EndDrag(Guid id, Vector2 tossVelocity)
+    {
+        if (_instances.TryGetValue(id, out var entry) && entry.Pet.IsDragging)
+            _engine.ReleaseDrag(entry.Pet, tossVelocity);
     }
 
     public void Pause() => IsPaused = true;
@@ -187,9 +204,4 @@ public sealed class PetSession : IDisposable
         return new Vector2(x, area.Top - 32);
     }
 
-    private static float ClampDesire(float value)
-        => float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 0f;
-
-    private static float ClampScale(float value)
-        => float.IsFinite(value) ? Math.Clamp(value, PetInstance.MinScale, PetInstance.MaxScale) : 1f;
 }

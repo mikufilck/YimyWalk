@@ -24,8 +24,7 @@ public sealed class MaintenanceRegressionTests
             for (var i = 0; i < 40; i++) { engine.Tick(bored, .1); engine.Tick(rested, .1); }
             Assert.Equal(PetState.Walk, bored.State);
             Assert.Equal(PetState.Idle, rested.State);
-            engine.DefaultWalkEnabled = false;
-            engine.Tick(bored, .1);
+            engine.Tick(bored, PetRuntimeSettings.Defaults with { DefaultWalkEnabled = false }, .1);
             Assert.Equal(PetState.Idle, bored.State);
         }
         finally { TestSpriteFactory.DeleteFixture(directory); }
@@ -53,7 +52,8 @@ public sealed class MaintenanceRegressionTests
             using var definition = CharacterLoader.LoadDirectory(directory);
             var pet = new PetInstance(definition, new System.Numerics.Vector2(100, 720));
             pet.StartWalking(FacingDirection.Right);
-            new PetEngine(new TestSurface(), new FixedRandom()) { JumpDesire = 0, ClimbDesire = 0 }.Tick(pet, .1);
+            new PetEngine(new TestSurface(), new FixedRandom()).Tick(pet,
+                PetRuntimeSettings.Defaults with { JumpDesire = 0, ClimbDesire = 0 }, .1);
             Assert.Equal(300f, pet.FootPosition.X, 3);
         }
         finally { TestSpriteFactory.DeleteFixture(directory); }

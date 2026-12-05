@@ -39,12 +39,13 @@ public sealed class PetNeedsTests
     public void NeedRateAndHungerToggleAreBounded()
     {
         var pet = new PetInstance(TestSpriteFactory.LoadSpriteOnly("needs"), new Vector2(10, 720));
-        var engine = new PetEngine(new TestSurface(), new FixedRandom()) { HungerEnabled = false, NeedRate = 4f };
-        for (var i = 0; i < 600; i++) engine.Tick(pet, 0.1);
+        var engine = new PetEngine(new TestSurface(), new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { HungerEnabled = false, NeedRate = 4f };
+        for (var i = 0; i < 600; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(0f, pet.Hunger);
-        engine.HungerEnabled = true;
-        engine.NeedRate = 99f;
-        for (var i = 0; i < 600; i++) engine.Tick(pet, 0.1);
+        engineSettings = engineSettings with { HungerEnabled = true };
+        engineSettings = engineSettings with { NeedRate = 99f };
+        for (var i = 0; i < 600; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(0.04f, pet.Hunger, 3);
     }
 

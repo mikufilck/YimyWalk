@@ -93,7 +93,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-character.p
 
 ## 6. 改完代码后
 
-1. 跑核心测试（`scripts/test-yimywalk.ps1`）；
+1. 完成当轮改动后集中执行一次验收，跑 `scripts/test-yimywalk.ps1` 和本轮需要的构建及桌面检查。实现过程中先做源码和差异检查，避免反复跑测试；验收发现问题且有修正时只复验受影响范围；
 2. 在 [`docs/STATUS.md`](docs/STATUS.md) **最上方**追加一条带日期的条目，按四档写清验证状态与未验证边界；同步 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md) 受影响的当前结论和下一项任务；
 3. 若结构/命令/入口有变，同步 [`docs/INDEX.md`](docs/INDEX.md)；
 4. 若角色格式或对外契约有变，同步 [`docs/CHARACTER_FORMAT.md`](docs/CHARACTER_FORMAT.md) 与 `examples/character-template`；

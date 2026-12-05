@@ -14,7 +14,7 @@ public sealed class FoodMotionRegressionTests
         var pet = session.Instances.Single();
         session.VirtualFood.Spawn(new Vector2(500, 720));
         if (pause) session.Pause();
-        else session.DefaultWalkEnabled = false;
+        else session.ApplySettings(session.Settings with { DefaultWalkEnabled = false });
         var position = pet.FootPosition;
         for (var i = 0; i < 20; i++) session.Tick(0.1);
         Assert.Equal(position, pet.FootPosition);
@@ -65,7 +65,7 @@ public sealed class FoodMotionRegressionTests
         var first = session.VirtualFood.Spawn(pet.FootPosition);
         session.Tick(0.1);
         Assert.Equal(VirtualFoodState.Consumed, first.State);
-        session.DefaultWalkEnabled = false;
+        session.ApplySettings(session.Settings with { DefaultWalkEnabled = false });
         session.Pause();
         for (var i = 0; i < 310; i++) session.Tick(0.1);
         Assert.True(pet.IsSatiated);
@@ -107,7 +107,7 @@ public sealed class FoodMotionRegressionTests
         using var session = CreateSession();
         var pet = session.Instances.Single();
         var position = pet.FootPosition;
-        session.DefaultWalkEnabled = false;
+        session.ApplySettings(session.Settings with { DefaultWalkEnabled = false });
         session.VirtualFood.Spawn(new Vector2(100, 200));
         for (var i = 0; i < 90; i++) session.Tick(0.1);
         Assert.Empty(session.VirtualFood.Targets);

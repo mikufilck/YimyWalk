@@ -146,11 +146,11 @@ internal sealed class ManagerForm : Form
     private ManagerPage CreatePage(ManagerPageId pageId)
         => pageId switch
         {
-            ManagerPageId.Overview => new OverviewPage(_host),
-            ManagerPageId.Pets => new PetsPage(_host),
-            ManagerPageId.Characters => new CharactersPage(_host),
+            ManagerPageId.Overview => new OverviewPage(_host, _host, _host, _host.SurfaceCache),
+            ManagerPageId.Pets => new PetsPage(_host, _host, _host, _host, _host.SurfaceCache),
+            ManagerPageId.Characters => new CharactersPage(_host, _host, _host.SurfaceCache),
             ManagerPageId.Interactions => new InteractionsPage(_host),
-            ManagerPageId.Settings => new SettingsPage(_host),
+            ManagerPageId.Settings => new SettingsPage(_host, _host),
             _ => throw new ArgumentOutOfRangeException(nameof(pageId))
         };
 

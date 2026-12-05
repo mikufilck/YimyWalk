@@ -1,4 +1,4 @@
-using YimyWalk.App.Host;
+using YimyWalk.App.Rendering;
 using YimyWalk.App.UI.Controls;
 
 namespace YimyWalk.App.UI.Pages;
@@ -19,8 +19,15 @@ internal sealed class OverviewPage : ManagerPage
     private string? _chosenRole;
     private bool _bindingRoles;
 
-    public OverviewPage(AppHost host) : base(host, ManagerPageId.Overview)
+    private readonly IPetCommands _pets;
+    private readonly ISceneCommands _scene;
+    private readonly IAppQueries _queries;
+
+    public OverviewPage(IPetCommands pets, ISceneCommands scene, IAppQueries queries, FrameSurfaceCache cache) : base(ManagerPageId.Overview)
     {
+        _pets = pets;
+        _scene = scene;
+        _queries = queries;
         Padding = Padding.Empty;
         var layout = CreateRootLayout();
         layout.AutoSize = false;
@@ -32,7 +39,7 @@ internal sealed class OverviewPage : ManagerPage
         var ticket = new Panel { Dock = DockStyle.Fill, Margin = new Padding(30, 12, 20, 16), BackColor = Color.Transparent };
         BuildTicket(ticket);
         var postcard = new CharacterPostcard(ticket, _create) { Name = "CharacterPostcard" };
-        _preview = new CharacterFramePreview(host.SurfaceCache)
+        _preview = new CharacterFramePreview(cache)
         {
             Name = "PostcardRolePreview", BackColor = Color.Transparent,
             TabStop = false, AccessibleName = "角色预览"
@@ -69,18 +76,18 @@ internal sealed class OverviewPage : ManagerPage
         AddRow(layout, footer);
 
         more.Click += (_, _) => _desktopMenu.Show(more, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
-        _desktopMenu.Items.Add(UiText.DropFood, null, (_, _) => Host.SpawnVirtualFood());
+        _desktopMenu.Items.Add(UiText.DropFood, null, (_, _) => _scene.SpawnVirtualFood());
         _pauseAll.Click += (_, _) =>
         {
-            if (Host.IsPaused) Host.ResumePets();
-            else Host.PausePets();
+            if (_scene.IsPaused) _scene.ResumePets();
+            else _scene.PausePets();
             RefreshFromHost();
         };
         _desktopMenu.Items.Add(_pauseAll);
-        _desktopMenu.Items.Add("隐藏桌宠", null, (_, _) => Host.SetPetsVisible(false));
-        _desktopMenu.Items.Add("显示桌宠", null, (_, _) => Host.SetPetsVisible(true));
+        _desktopMenu.Items.Add("隐藏桌宠", null, (_, _) => _scene.SetPetsVisible(false));
+        _desktopMenu.Items.Add("显示桌宠", null, (_, _) => _scene.SetPetsVisible(true));
         _desktopMenu.Items.Add(new ToolStripSeparator());
-        _desktopMenu.Items.Add("清空桌宠", null, (_, _) => Host.ClearPets());
+        _desktopMenu.Items.Add("清空桌宠", null, (_, _) => _scene.ClearPets());
     }
 
     public override string PageTitle => "桌面";
@@ -88,11 +95,11 @@ internal sealed class OverviewPage : ManagerPage
     public override void RefreshFromHost()
     {
         RefreshRoleChoices();
-        _active.Text = $"桌宠：{Host.ActivePetCount} 只{(Host.IsPaused ? " · 已暂停" : "")}";
-        _pending.Text = $"待创建：{Host.PendingCreationCount} 只";
-        _pending.Visible = Host.PendingCreationCount > 0;
-        _pauseAll.Text = Host.IsPaused ? "继续全部" : "暂停全部";
-        _operation.Text = Host.RuntimeDiagnostic ?? string.Empty;
+        _active.Text = $"桌宠：{_queries.ActivePetCount} 只{(_scene.IsPaused ? " · 已暂停" : "")}";
+        _pending.Text = $"待创建：{_queries.PendingCreationCount} 只";
+        _pending.Visible = _queries.PendingCreationCount > 0;
+        _pauseAll.Text = _scene.IsPaused ? "继续全部" : "暂停全部";
+        _operation.Text = _queries.RuntimeDiagnostic ?? string.Empty;
         _operation.Visible = _operation.Text.Length > 0;
     }
 
@@ -133,7 +140,7 @@ internal sealed class OverviewPage : ManagerPage
         {
             if (_rolePicker.SelectedValue is not RoleChoice selected) return;
             var count = int.TryParse(_createCount.SelectedValue?.ToString(), out var amount) ? amount : 1;
-            Host.QueueCreate(selected.Id, count);
+            _pets.QueueCreate(selected.Id, count);
             RefreshFromHost();
         };
         UiLayout.AddRow(content, greeting);
@@ -157,8 +164,8 @@ internal sealed class OverviewPage : ManagerPage
 
     private void RefreshRoleChoices()
     {
-        var roles = Host.Catalog.Definitions.Values
-            .OrderByDescending(role => role.Id == Host.SelectedRoleId)
+        var roles = _queries.CharacterDefinitions.Values
+            .OrderByDescending(role => role.Id == _queries.SelectedRoleId)
             .ThenBy(role => role.Id, StringComparer.OrdinalIgnoreCase)
             .Select(role => new RoleChoice(role.Id, UiText.CharacterName(role.DisplayName))).ToArray();
         _bindingRoles = true;
@@ -171,7 +178,7 @@ internal sealed class OverviewPage : ManagerPage
                 _rolePicker.Items.AddRange(roles);
             }
             if (_chosenRole is not null && !roles.Any(role => role.Id == _chosenRole)) _chosenRole = null;
-            var index = Array.FindIndex(roles, role => role.Id == (_chosenRole ?? Host.SelectedRoleId));
+            var index = Array.FindIndex(roles, role => role.Id == (_chosenRole ?? _queries.SelectedRoleId));
             if (_rolePicker.SelectedIndex != index) _rolePicker.SelectedIndex = index;
             _rolePicker.Enabled = roles.Length > 0;
             ShowRole(index >= 0 ? roles[index].Id : "");
@@ -181,7 +188,7 @@ internal sealed class OverviewPage : ManagerPage
 
     private void ShowRole(string id)
     {
-        Host.Catalog.TryGet(id, out var role);
+        _queries.CharacterDefinitions.TryGetValue(id, out var role);
         _preview.ShowIdleFrame(role);
         _roleName.Text = role is null ? "没有可用角色" : UiText.CharacterName(role.DisplayName);
         _create.Enabled = role is not null;

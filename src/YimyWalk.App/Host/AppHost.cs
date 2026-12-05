@@ -13,7 +13,7 @@ using System.Numerics;
 
 namespace YimyWalk.App.Host;
 
-internal sealed class AppHost : ApplicationContext
+internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands, ISettingsCommands, IAppQueries
 {
     private readonly DesktopWorldSurface _surface;
     private readonly IMonotonicClock _clock;
@@ -44,6 +44,8 @@ internal sealed class AppHost : ApplicationContext
     private bool _fullscreenHide;
     private bool _restoringRoster;
     private bool _rosterDirty;
+    private readonly List<PetRosterEntry> _unavailableRoster = new();
+    private Guid? _temporaryStartupPet;
     private double _lastTickSeconds;
     private double _dialogueClock;
     private uint _lastForegroundProcess;
@@ -66,7 +68,11 @@ internal sealed class AppHost : ApplicationContext
         _virtualFood.FoodConsumed += OnFoodConsumed;
         _session.InstanceAdded += OnInstanceAdded;
         _session.InstanceRemoved += OnInstanceRemoved;
-        _session.InstanceFaulted += (_, error) => ReportRuntimeFailure("SIMULATION", error);
+        _session.InstanceFaulted += (pet, error) =>
+        {
+            PreserveRosterEntry(pet);
+            ReportRuntimeFailure("SIMULATION", error);
+        };
         _timer = new System.Windows.Forms.Timer { Interval = 16 };
         _timer.Tick += (_, _) =>
         {
@@ -110,12 +116,10 @@ internal sealed class AppHost : ApplicationContext
         set
         {
             if (!float.IsFinite(value)) return;
-            var bounded = Math.Clamp(value, SettingsDocument.MinScale, SettingsDocument.MaxScale);
-            if (Math.Abs(_settings.Scale - bounded) < 0.0001f) return;
-            _settings = _settings with { Scale = bounded };
-            _session.GlobalScale = bounded;
-            foreach (var window in _windows.Windows) RenderSafely(window, () => window.SetGlobalScale(bounded));
-            if (!_disposed && CharacterRoot.Length > 0) SaveSettings(debounce: true);
+            var next = _session.Settings with { GlobalScale = value };
+            if (Math.Abs(_settings.Scale - next.GlobalScale) < 0.0001f) return;
+            UpdateRuntimeSettings(next, debounce: true);
+            foreach (var window in _windows.Windows) RenderSafely(window, () => window.SetGlobalScale(next.GlobalScale));
         }
     }
     public string? PreferredDisplayId => _settings.PreferredDisplayId;
@@ -141,6 +145,7 @@ internal sealed class AppHost : ApplicationContext
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             ReportRuntimeFailure("PET_RENDER_REMOVED", error);
+            PreserveRosterEntry(window.Instance);
             _session.Remove(window.Instance.InstanceId);
         }
     }
@@ -148,79 +153,48 @@ internal sealed class AppHost : ApplicationContext
     // Simulation, creation, deletion and UI sampling all run serially on the WinForms thread.
     // Copy values before controls are updated; no queued or mutable snapshots reach the page.
     internal PetListItem[] CapturePets() => _session.Instances.Select(PetListItem.Capture).ToArray();
+    PetListItem[] IAppQueries.CapturePets() => CapturePets();
+    IReadOnlyDictionary<string, CharacterDefinition> IAppQueries.CharacterDefinitions => _catalog.Definitions;
+    PetBehaviorOverrides? IAppQueries.FindPetBehavior(Guid id) => FindPet(id)?.BehaviorOverrides;
     public bool DefaultWalkEnabled
     {
-        get => _session.DefaultWalkEnabled;
+        get => _session.Settings.DefaultWalkEnabled;
         set
         {
-            if (_session.DefaultWalkEnabled == value) return;
-            _session.DefaultWalkEnabled = value;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { DefaultWalkEnabled = value };
-                SaveSettings();
-            }
+            UpdateRuntimeSettings(_session.Settings with { DefaultWalkEnabled = value }, debounce: false);
         }
     }
     public float ActivityRate
     {
-        get => _session.ActivityRate;
+        get => _session.Settings.ActivityRate;
         set
         {
-            var bounded = Math.Clamp(value, SettingsDocument.MinActivityRate, SettingsDocument.MaxActivityRate);
-            if (!float.IsFinite(bounded)) return;
-            if (Math.Abs(_session.ActivityRate - bounded) < 0.0001f) return;
-            _session.ActivityRate = bounded;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { ActivityRate = bounded };
-                SaveSettings(debounce: true);
-            }
+            if (float.IsNaN(value)) return;
+            UpdateRuntimeSettings(_session.Settings with { ActivityRate = value }, debounce: true);
         }
     }
     public float JumpDesire
     {
-        get => _session.JumpDesire;
+        get => _session.Settings.JumpDesire;
         set
         {
-            var bounded = ClampDesire(value, SettingsDocument.DefaultJumpDesire);
-            if (Math.Abs(_session.JumpDesire - bounded) < 0.0001f) return;
-            _session.JumpDesire = bounded;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { JumpDesire = bounded };
-                SaveSettings(debounce: true);
-            }
+            UpdateRuntimeSettings(_session.Settings with { JumpDesire = value }, debounce: true);
         }
     }
     public float ClimbDesire
     {
-        get => _session.ClimbDesire;
+        get => _session.Settings.ClimbDesire;
         set
         {
-            var bounded = ClampDesire(value, SettingsDocument.DefaultClimbDesire);
-            if (Math.Abs(_session.ClimbDesire - bounded) < 0.0001f) return;
-            _session.ClimbDesire = bounded;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { ClimbDesire = bounded };
-                SaveSettings(debounce: true);
-            }
+            UpdateRuntimeSettings(_session.Settings with { ClimbDesire = value }, debounce: true);
         }
     }
     public float WindowJumpDesire
     {
-        get => _session.WindowJumpDesire;
+        get => _session.Settings.WindowJumpDesire;
         set
         {
-            var bounded = ClampDesire(value, SettingsDocument.DefaultWindowJumpDesire);
-            if (Math.Abs(_session.WindowJumpDesire - bounded) < 0.0001f) return;
-            _session.WindowJumpDesire = bounded;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { WindowJumpDesire = bounded };
-                SaveSettings(debounce: true);
-            }
+            UpdateRuntimeSettings(_session.Settings with { WindowJumpDesire = value }, debounce: true);
         }
     }
     public bool DefaultDialogueEnabled
@@ -264,16 +238,10 @@ internal sealed class AppHost : ApplicationContext
     }
     public bool HungerEnabled
     {
-        get => _session.HungerEnabled;
+        get => _session.Settings.HungerEnabled;
         set
         {
-            if (_session.HungerEnabled == value) return;
-            _session.HungerEnabled = value;
-            if (!_disposed && CharacterRoot.Length > 0)
-            {
-                _settings = _settings with { HungerEnabled = value };
-                SaveSettings();
-            }
+            UpdateRuntimeSettings(_session.Settings with { HungerEnabled = value }, debounce: false);
         }
     }
     public bool WindowSurfaceSnapshotValid => _surface.WindowSurfaceSnapshotValid;
@@ -326,14 +294,17 @@ internal sealed class AppHost : ApplicationContext
         _settings = _settingsLoad.Settings;
         _surface.SetPreferredDisplay(_settings.PreferredDisplayId);
         _surface.WindowLandingEnabled = _settings.WindowLandingEnabled;
-        _session.HungerEnabled = _settings.HungerEnabled;
-        _session.NeedRate = _settings.HungerRate;
-        _session.DefaultWalkEnabled = _settings.DefaultWalkEnabled;
-        _session.ActivityRate = _settings.ActivityRate;
-        _session.JumpDesire = _settings.JumpDesire;
-        _session.ClimbDesire = _settings.ClimbDesire;
-        _session.WindowJumpDesire = _settings.WindowJumpDesire;
-        _session.GlobalScale = _settings.Scale;
+        _session.ApplySettings(new PetRuntimeSettings
+        {
+            HungerEnabled = _settings.HungerEnabled,
+            NeedRate = _settings.HungerRate,
+            DefaultWalkEnabled = _settings.DefaultWalkEnabled,
+            ActivityRate = _settings.ActivityRate,
+            JumpDesire = _settings.JumpDesire,
+            ClimbDesire = _settings.ClimbDesire,
+            WindowJumpDesire = _settings.WindowJumpDesire,
+            GlobalScale = _settings.Scale
+        });
         var root = CharacterRootOverride;
         if (string.IsNullOrWhiteSpace(root)) root = Path.Combine(AppContext.BaseDirectory, "Characters");
         if (!Directory.Exists(root)) root = Path.Combine(Environment.CurrentDirectory, "Characters");
@@ -381,6 +352,8 @@ internal sealed class AppHost : ApplicationContext
     public void ClearPets()
     {
         _restoringRoster = false;
+        _unavailableRoster.Clear();
+        _temporaryStartupPet = null;
         _batch.Cancel();
         _session.Clear();
         ClearVirtualFood();
@@ -455,7 +428,7 @@ internal sealed class AppHost : ApplicationContext
         }
         var area = _surface.SpawnArea;
         var target = _virtualFood.Spawn(new Vector2(area.Left + area.Width * 0.5f, area.Bottom));
-        CreateFoodWindow(target.Id, FoodGround(target));
+        PresentFoodSafely(target.Id, () => CreateFoodWindow(target.Id, FoodGround(target)));
     }
 
     public void QueueCreate(string id, int count)
@@ -515,7 +488,8 @@ internal sealed class AppHost : ApplicationContext
         }
         foreach (var window in _windows.Windows)
             RenderSafely(window, () => window.SetVisibleWithoutActivation(SceneVisible));
-        foreach (var window in _foodWindows.Values) window.SetSceneVisible(SceneVisible);
+        foreach (var (id, window) in _foodWindows.ToArray())
+            PresentFoodSafely(id, () => window.SetSceneVisible(SceneVisible));
     }
 
     public void ExitApplication()
@@ -560,24 +534,49 @@ internal sealed class AppHost : ApplicationContext
             _foodWindows[stale].Dispose();
             _foodWindows.Remove(stale);
         }
-        foreach (var target in _virtualFood.Targets)
+        foreach (var target in _virtualFood.Targets.ToArray())
         {
-            var ground = FoodGround(target);
-            if (!_foodWindows.TryGetValue(target.Id, out var foodWindow))
-                foodWindow = CreateFoodWindow(target.Id, ground);
-            Point? mouth = target.State == VirtualFoodState.Consumed && target.ClaimantId is { } owner
-                && _windows.TryGet(owner, out var petWindow) ? petWindow?.FoodMouth : null;
-            foodWindow.UpdateTarget(ground, target.VisibleScale, mouth);
-            foodWindow.SetSceneVisible(SceneVisible);
+            PresentFoodSafely(target.Id, () =>
+            {
+                var ground = FoodGround(target);
+                if (!_foodWindows.TryGetValue(target.Id, out var foodWindow))
+                    foodWindow = CreateFoodWindow(target.Id, ground);
+                Point? mouth = target.State == VirtualFoodState.Consumed && target.ClaimantId is { } owner
+                    && _windows.TryGet(owner, out var petWindow) ? petWindow?.FoodMouth : null;
+                foodWindow.UpdateTarget(ground, target.VisibleScale, mouth);
+                foodWindow.SetSceneVisible(SceneVisible);
+            });
         }
         _dialogueClock += delta;
         _dialogue.Advance(_dialogueClock);
         PruneBubbleWindows();
         _petMenu?.FollowTarget();
-        foreach (var bubble in _dialogue.Active)
+        foreach (var bubble in _dialogue.Active.ToArray())
             if (_bubbleWindows.TryGetValue(bubble.Id, out var bubbleWindow)
                 && _windows.TryGet(bubble.PetId, out var petWindow) && petWindow is not null)
-                bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi);
+                PresentBubbleSafely(bubble.Id, () => bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi));
+    }
+
+    private void PresentFoodSafely(Guid id, Action present)
+    {
+        try { present(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _virtualFood.Cancel(id);
+            if (_foodWindows.Remove(id, out var window)) window.Dispose();
+            ReportRuntimeFailure("FOOD_WINDOW", error);
+        }
+    }
+
+    private void PresentBubbleSafely(Guid id, Action present)
+    {
+        try { present(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _dialogue.Dismiss(id);
+            if (_bubbleWindows.Remove(id, out var window)) window.Dispose();
+            ReportRuntimeFailure("BUBBLE_WINDOW", error);
+        }
     }
 
     private static Point FoodGround(VirtualFoodTarget target) =>
@@ -651,10 +650,13 @@ internal sealed class AppHost : ApplicationContext
             : _dialogue.TryPublish(instance, group, _dialogueClock);
         if (!result.Accepted || result.Bubble is not { } bubble) return;
         if (isClick || immediateReaction) PruneBubbleWindows();
-        var bubbleWindow = new BubbleWindow(bubble.Text, petWindow.Location);
-        _bubbleWindows[bubble.Id] = bubbleWindow;
-        bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi);
-        bubbleWindow.ShowPassive();
+        PresentBubbleSafely(bubble.Id, () =>
+        {
+            var bubbleWindow = new BubbleWindow(bubble.Text, petWindow.Location);
+            _bubbleWindows[bubble.Id] = bubbleWindow;
+            bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi);
+            bubbleWindow.ShowPassive();
+        });
     }
 
     private void ClearDialogues()
@@ -719,7 +721,8 @@ internal sealed class AppHost : ApplicationContext
         {
             if (roster.Count == 0) return;
             var available = roster.Where(entry => _catalog.TryGet(entry.RoleId, out _)).ToArray();
-            if (available.Length < roster.Count) RuntimeDiagnostic = "部分角色找不到，已跳过。";
+            _unavailableRoster.AddRange(roster.Where(entry => !_catalog.TryGet(entry.RoleId, out _)));
+            if (_unavailableRoster.Count > 0) RuntimeDiagnostic = "部分角色找不到，已保留在阵容记录中。";
             if (available.Length > 0)
             {
                 _restoringRoster = true;
@@ -735,7 +738,14 @@ internal sealed class AppHost : ApplicationContext
         if (!_catalog.TryGet(_settings.SelectedRoleId, out _)) return;
         try
         {
-            _session.Create(_settings.SelectedRoleId);
+            var temporary = _unavailableRoster.Count > 0;
+            if (!temporary) _session.Create(_settings.SelectedRoleId);
+            else
+            {
+                _restoringRoster = true;
+                try { _temporaryStartupPet = _session.Create(_settings.SelectedRoleId).InstanceId; }
+                finally { _restoringRoster = false; }
+            }
         }
         catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException)
         {
@@ -755,6 +765,12 @@ internal sealed class AppHost : ApplicationContext
         if (!_restoreStartupPets || _disposed || IsExiting) return;
         _rosterDirty = true;
         if (!_restoringRoster && _settingsSave.State != SettingsSaveState.Applied) SaveSettings(debounce: true);
+    }
+
+    private void PreserveRosterEntry(PetInstance pet)
+    {
+        if (_restoreStartupPets && !_restoringRoster && pet.InstanceId != _temporaryStartupPet)
+            _unavailableRoster.Add(PetRosterEntry.Capture(pet));
     }
 
     private string GetSettingsStatus()
@@ -777,7 +793,11 @@ internal sealed class AppHost : ApplicationContext
     {
         var captureRoster = _rosterDirty && !_restoringRoster;
         var settings = captureRoster
-            ? _settings with { PetRoster = _session.Instances.Select(PetRosterEntry.Capture).ToArray() }
+            ? _settings with
+            {
+                PetRoster = _session.Instances.Where(pet => pet.InstanceId != _temporaryStartupPet)
+                    .Select(PetRosterEntry.Capture).Concat(_unavailableRoster).ToArray()
+            }
             : _settings;
         try { _settingsStore.Save(settings); }
         catch (Exception error) { _log.Record("SETTINGS_SAVE_FAILED", error); throw; }
@@ -800,8 +820,22 @@ internal sealed class AppHost : ApplicationContext
         _manager.SetSettingsStatus(status);
     }
 
-    private static float ClampDesire(float value, float fallback)
-        => float.IsFinite(value) ? Math.Clamp(value, SettingsDocument.MinDesire, SettingsDocument.MaxDesire) : fallback;
+    private void UpdateRuntimeSettings(PetRuntimeSettings settings, bool debounce)
+    {
+        if (settings == _session.Settings) return;
+        _session.ApplySettings(settings);
+        _settings = _settings with
+        {
+            HungerEnabled = settings.HungerEnabled,
+            DefaultWalkEnabled = settings.DefaultWalkEnabled,
+            ActivityRate = settings.ActivityRate,
+            JumpDesire = settings.JumpDesire,
+            ClimbDesire = settings.ClimbDesire,
+            WindowJumpDesire = settings.WindowJumpDesire,
+            Scale = settings.GlobalScale
+        };
+        SaveSettings(debounce);
+    }
 
     protected override void Dispose(bool disposing)
     {

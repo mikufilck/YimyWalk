@@ -98,3 +98,8 @@ public enum FacingDirection
     Left = -1,
     Right = 1
 }
+
+internal static class PetStateExtensions
+{
+    public static bool IsGroundedLocomotion(this PetState state) => state is PetState.Idle or PetState.Walk;
+}

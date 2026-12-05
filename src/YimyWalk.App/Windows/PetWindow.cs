@@ -7,9 +7,8 @@ namespace YimyWalk.App.Windows;
 internal sealed class PetWindow : Form
 {
     private const byte OpaqueThreshold = 12;
-    private readonly PetEngine _engine;
+    private readonly PetSession _session;
     private readonly FrameSurfaceCache _cache;
-    private readonly Host.DesktopWorldSurface? _desktopSurface;
     private float _globalScale;
     private RenderedSurface? _surface;
     private SurfaceLease? _surfaceLease;
@@ -35,8 +34,7 @@ internal sealed class PetWindow : Form
     {
         _clock = clock ?? Host.StopwatchClock.Instance;
         Instance = instance;
-        _engine = new PetEngine(session.Surface, new Host.SystemRandomSource());
-        _desktopSurface = session.Surface as Host.DesktopWorldSurface;
+        _session = session;
         _cache = cache;
         _cache.RetainDefinition(instance.Definition);
         _cacheDefinitionRetained = true;
@@ -125,12 +123,9 @@ internal sealed class PetWindow : Form
     public void RefreshFrame()
     {
         if (IsDisposed || !_visibleRequested) return;
-        if (_desktopSurface is not null)
-        {
-            var nextDpiScale = _desktopSurface.ScaleForPoint(Instance.FootPosition);
-            if (float.IsFinite(nextDpiScale) && nextDpiScale > 0)
-                _dpiScale = nextDpiScale;
-        }
+        var nextDpiScale = _session.Surface.DisplayScaleForPoint(Instance.FootPosition);
+        if (float.IsFinite(nextDpiScale) && nextDpiScale > 0)
+            _dpiScale = nextDpiScale;
         var definition = Instance.Definition;
         var eating = Instance.State == PetState.Eat;
         var frame = eating && definition.Id is "咿米_Yimy" or "咿米_Line"
@@ -219,8 +214,8 @@ internal sealed class PetWindow : Form
             var deadZone = new Rectangle(_pressCursor.X - threshold.Width / 2, _pressCursor.Y - threshold.Height / 2,
                 threshold.Width, threshold.Height);
             if (deadZone.Contains(cursor)) return;
-            _dragging = true;
-            _engine.BeginDrag(Instance);
+            _dragging = _session.BeginDrag(Instance.InstanceId);
+            if (!_dragging) return;
         }
         var now = _clock.Seconds;
         var delta = (float)Math.Max(0.001, now - _lastCursorSeconds);
@@ -228,7 +223,7 @@ internal sealed class PetWindow : Form
         var toss = new Vector2((cursor.X - _lastCursor.X) / delta, (cursor.Y - _lastCursor.Y) / delta);
         _lastCursor = cursor;
         _lastCursorSeconds = now;
-        _engine.SetDraggedFootPosition(Instance, new Vector2(
+        _session.MoveDraggedPet(Instance.InstanceId, new Vector2(
             cursor.X - _grabOffset.X + Instance.Definition.Anchor.X * (float)scale,
             cursor.Y - _grabOffset.Y + Instance.Definition.Anchor.Y * (float)scale));
         _dragVelocity = toss;
@@ -254,7 +249,7 @@ internal sealed class PetWindow : Form
         _dragging = false;
         Capture = false;
         if (!dragged) return;
-        _engine.ReleaseDrag(Instance, _dragVelocity);
+        _session.EndDrag(Instance.InstanceId, _dragVelocity);
         Interaction?.Invoke("dragged");
         _dragVelocity = Vector2.Zero;
     }

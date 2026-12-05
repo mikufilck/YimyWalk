@@ -2,7 +2,7 @@ using YimyWalk.App.Rendering;
 
 namespace YimyWalk.App.Windows;
 
-internal sealed class FoodWindow : Form
+internal sealed class FoodWindow : PassiveLayeredWindow
 {
     private float _scale = 1f;
     private Point _ground;
@@ -19,41 +19,8 @@ internal sealed class FoodWindow : Form
     {
         _ground = ground;
         _kind = kind;
-        FormBorderStyle = FormBorderStyle.None;
-        AutoScaleMode = AutoScaleMode.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        TopMost = false;
         ClientSize = new Size(FoodRenderer.LogicalSize, FoodRenderer.LogicalSize);
         Location = new Point(ground.X - FoodRenderer.LogicalSize / 2, ground.Y - FoodRenderer.LogicalSize);
-    }
-
-    protected override bool ShowWithoutActivation => true;
-
-    protected override void WndProc(ref Message message)
-    {
-        if (message.Msg == NativeMethods.WM_NCHITTEST)
-        {
-            message.Result = (IntPtr)NativeMethods.HTTRANSPARENT;
-            return;
-        }
-        if (message.Msg == NativeMethods.WM_MOUSEACTIVATE)
-        {
-            message.Result = (IntPtr)NativeMethods.MA_NOACTIVATE;
-            return;
-        }
-        base.WndProc(ref message);
-    }
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE
-                | NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
-            return parameters;
-        }
     }
 
     public void UpdateTarget(Point ground, float scale, Point? mouth)
@@ -67,7 +34,7 @@ internal sealed class FoodWindow : Form
         _mouth = mouth;
         if (!_shown) return;
         Present(DeviceDpi);
-        if (startedBite) ShowAtCurrentPosition();
+        if (startedBite) ShowAtCurrentPosition(topMost: true);
     }
 
     internal void SetSceneVisible(bool visible)
@@ -85,18 +52,8 @@ internal sealed class FoodWindow : Form
     {
         _ = Handle;
         Present(DeviceDpi);
-        ShowAtCurrentPosition();
+        ShowAtCurrentPosition(TopMost || _mouth is not null);
         _shown = true;
-    }
-
-    private void ShowAtCurrentPosition()
-    {
-        var topMost = TopMost || _mouth is not null;
-        var zOrder = topMost ? NativeMethods.HWND_TOPMOST : IntPtr.Zero;
-        uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE;
-        if (!topMost) flags |= NativeMethods.SWP_NOZORDER;
-        if (!NativeMethods.SetWindowPos(Handle, zOrder, 0, 0, 0, 0, flags))
-            throw new System.ComponentModel.Win32Exception();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

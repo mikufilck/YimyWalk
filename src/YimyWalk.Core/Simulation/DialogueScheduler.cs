@@ -106,6 +106,8 @@ public sealed class DialogueScheduler
         _nextLine.Remove(petId);
     }
 
+    public void Dismiss(Guid id) => _active.RemoveAll(bubble => bubble.Id == id);
+
     public void Clear()
     {
         _active.Clear();

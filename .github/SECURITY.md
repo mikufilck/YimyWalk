@@ -2,7 +2,7 @@
 
 ## 支持的版本
 
-安全修复面向 [最新正式版](https://github.com/mikufilck/YimyWalk/releases/latest)和默认分支 `codex/bootstrap`。如果你只在旧版本上发现问题，也可以私下报告，请注明具体版本。
+维护支持范围为 **1.0.0 及以上版本**。安全修复通过 [最新正式版](https://github.com/mikufilck/YimyWalk/releases/latest)和默认分支 `codex/bootstrap` 提供。如果你只在旧版本上发现问题，也可以私下报告，请注明具体版本。
 
 ## 私下报告漏洞
 

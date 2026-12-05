@@ -30,25 +30,24 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("charged-stationary");
         var pet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1)) { JumpDesire = 1, WindowJumpDesire = 0 };
+        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1));
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 0 };
 
-        engine.Tick(pet, 0.01);
+        engine.Tick(pet, engineSettings, 0.01);
 
         Assert.Equal(PetState.JumpCharge, pet.State);
         Assert.Equal(FrameKind.Jump, pet.GetFrameKind());
         var position = pet.FootPosition;
         var horizontalVelocity = pet.Velocity.X;
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
 
         Assert.Equal(PetState.JumpCharge, pet.State);
         Assert.Equal(position, pet.FootPosition);
         Assert.Equal(horizontalVelocity, pet.Velocity.X);
-        Assert.InRange(pet.JumpChargeElapsed, 0.099f, 0.101f);
+        Assert.InRange(pet.Charge.Elapsed, 0.099f, 0.101f);
     }
 
     [Fact]
@@ -57,14 +56,13 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("uncharged");
         var pet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 0)) { JumpDesire = 1, WindowJumpDesire = 0 };
+        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 0));
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 0 };
 
-        engine.Tick(pet, 0.01);
+        engine.Tick(pet, engineSettings, 0.01);
 
         Assert.Equal(PetState.Jump, pet.State);
         Assert.Equal(-definition.Movement.JumpSpeed, pet.Velocity.Y, 3);
@@ -76,16 +74,15 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("charged-speed");
         var pet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1)) { JumpDesire = 1, WindowJumpDesire = 0 };
+        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1));
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 0 };
 
-        engine.Tick(pet, 0.01);
+        engine.Tick(pet, engineSettings, 0.01);
         for (var i = 0; i < 10 && pet.State == PetState.JumpCharge; i++)
-            engine.Tick(pet, 0.1);
+            engine.Tick(pet, engineSettings, 0.1);
 
         Assert.Equal(PetState.Jump, pet.State);
         Assert.True(Math.Abs(pet.Velocity.Y) > definition.Movement.JumpSpeed);
@@ -98,29 +95,27 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("charge-duration-range");
         var shortPet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         var longPet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         shortPet.StartWalking(FacingDirection.Right);
         longPet.StartWalking(FacingDirection.Right);
-        var shortEngine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 0)) { JumpDesire = 1, WindowJumpDesire = 0 };
-        var longEngine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1)) { JumpDesire = 1, WindowJumpDesire = 0 };
+        var shortEngine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 0));
+        var shortEngineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 0 };
+        var longEngine = new PetEngine(new Surface(), new SequenceRandom(0, 0, 1, 1));
+        var longEngineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 0 };
 
-        shortEngine.Tick(shortPet, 0.01);
-        longEngine.Tick(longPet, 0.01);
-        shortEngine.Tick(shortPet, 0.1);
-        shortEngine.Tick(shortPet, 0.04);
-        shortEngine.Tick(shortPet, 0.01);
+        shortEngine.Tick(shortPet, shortEngineSettings, 0.01);
+        longEngine.Tick(longPet, longEngineSettings, 0.01);
+        shortEngine.Tick(shortPet, shortEngineSettings, 0.1);
+        shortEngine.Tick(shortPet, shortEngineSettings, 0.04);
+        shortEngine.Tick(shortPet, shortEngineSettings, 0.01);
         for (var i = 0; i < 4; i++)
-            longEngine.Tick(longPet, 0.1);
-        longEngine.Tick(longPet, 0.05);
+            longEngine.Tick(longPet, longEngineSettings, 0.1);
+        longEngine.Tick(longPet, longEngineSettings, 0.05);
 
         Assert.Equal(PetState.Jump, shortPet.State);
         Assert.Equal(PetState.Jump, longPet.State);
@@ -134,14 +129,13 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("zero-charge");
         var pet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 1, 1)) { JumpDesire = 0, WindowJumpDesire = 0 };
+        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 1, 1));
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 0, WindowJumpDesire = 0 };
 
-        engine.Tick(pet, 0.01);
+        engine.Tick(pet, engineSettings, 0.01);
 
         Assert.Equal(PetState.Walk, pet.State);
     }
@@ -153,19 +147,19 @@ public sealed class AutonomousMovementTests
         using var session = new PetSession(new Surface(), new SequenceRandom());
         session.RegisterDefinition(definition.Id, definition);
         var pet = session.Create(definition.Id, new Vector2(300, 720));
-        pet.State = PetState.JumpCharge;
-        pet.JumpChargeDuration = 0.45f;
-        pet.JumpChargeLaunchSpeed = definition.Movement.JumpSpeed * 1.5f;
+        pet.TransitionTo(PetState.JumpCharge);
+        pet.Charge.Duration = 0.45f;
+        pet.Charge.LaunchSpeed = definition.Movement.JumpSpeed * 1.5f;
         pet.Velocity = new Vector2(60, 0);
 
         Assert.Equal(PetState.JumpCharge, pet.State);
-        var elapsed = pet.JumpChargeElapsed;
+        var elapsed = pet.Charge.Elapsed;
         session.Pause();
         session.Tick(0.1);
-        Assert.Equal(elapsed, pet.JumpChargeElapsed);
+        Assert.Equal(elapsed, pet.Charge.Elapsed);
         session.Resume();
         session.Tick(0.1);
-        Assert.True(pet.JumpChargeElapsed > elapsed);
+        Assert.True(pet.Charge.Elapsed > elapsed);
     }
 
     [Fact]
@@ -199,16 +193,17 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("climber");
         var display = new DisplayInfo(new DisplayId("D1"), new WorldRect(0, 0, 100, 100), new WorldRect(0, 0, 100, 100), 1f, true);
         var surface = new DisplaySurface(new DisplaySnapshot(new[] { display }));
-        var pet = new PetInstance(definition, new Vector2(79, 100)) { AutonomousTimersInitialized = true, ClimbAttemptDelay = 0 };
+        var pet = new PetInstance(definition, new Vector2(79, 100)) { Autonomy = new() { TimersInitialized = true, ClimbAttemptDelay = 0 } };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(surface, new Random()) { ClimbDesire = 1 };
+        var engine = new PetEngine(surface, new Random());
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1 };
 
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Climb, pet.State);
-        for (var i = 0; i < 30 && pet.State == PetState.Climb; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 30 && pet.State == PetState.Climb; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.TopWalk, pet.State);
-        pet.TopDropDelay = 0;
-        engine.Tick(pet, 0.1);
+        pet.Climb.TopDropDelay = 0;
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Fall, pet.State);
     }
 
@@ -218,10 +213,10 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("climb-frame");
         var pet = new PetInstance(definition, new Vector2(20, 100));
 
-        pet.State = PetState.Climb;
+        pet.TransitionTo(PetState.Climb);
         Assert.Equal(FrameKind.Apex, pet.GetFrameKind());
 
-        pet.State = PetState.TopWalk;
+        pet.TransitionTo(PetState.TopWalk);
         pet.Facing = FacingDirection.Left;
         Assert.Equal(FrameKind.WalkLeft, pet.GetFrameKind());
     }
@@ -232,19 +227,18 @@ public sealed class AutonomousMovementTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("attempt-wait");
         var pet = new PetInstance(definition, new Vector2(300, 720))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 0,
-            ClimbAttemptDelay = 999
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 0, ClimbAttemptDelay = 999 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0.9)) { JumpDesire = 0.5f };
+        var engine = new PetEngine(new Surface(), new SequenceRandom(0, 0.9));
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 0.5f };
 
-        engine.Tick(pet, 0.01);
+        engine.Tick(pet, engineSettings, 0.01);
         Assert.Equal(PetState.Walk, pet.State);
-        Assert.InRange(pet.JumpAttemptDelay, 7.99f, 8.01f);
-        engine.Tick(pet, 0.01);
+        Assert.InRange(pet.Autonomy.JumpAttemptDelay, 7.99f, 8.01f);
+        engine.Tick(pet, engineSettings, 0.01);
         Assert.Equal(PetState.Walk, pet.State);
-        Assert.True(pet.JumpAttemptDelay > 7.9f);
+        Assert.True(pet.Autonomy.JumpAttemptDelay > 7.9f);
     }
 
     [Fact]
@@ -257,16 +251,16 @@ public sealed class AutonomousMovementTests
         pet.StartWalking(FacingDirection.Right);
         session.Tick(0.01);
         var stateTime = pet.StateTime;
-        var delay = pet.JumpAttemptDelay;
+        var delay = pet.Autonomy.JumpAttemptDelay;
 
         session.Pause();
         session.Tick(100);
         session.Resume();
         Assert.Equal(stateTime, pet.StateTime);
-        Assert.Equal(delay, pet.JumpAttemptDelay);
+        Assert.Equal(delay, pet.Autonomy.JumpAttemptDelay);
         session.Tick(0.01);
         Assert.Equal(PetState.Walk, pet.State);
-        Assert.True(pet.JumpAttemptDelay > delay - 0.02f);
+        Assert.True(pet.Autonomy.JumpAttemptDelay > delay - 0.02f);
     }
 
     [Fact]
@@ -277,25 +271,24 @@ public sealed class AutonomousMovementTests
         var surface = new DisplaySurface(new DisplaySnapshot(new[] { display }));
         var pet = new PetInstance(definition, new Vector2(179, 200))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 999,
-            ClimbAttemptDelay = 0
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 999, ClimbAttemptDelay = 0 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(surface, new SequenceRandom(0, 0.9)) { ClimbDesire = 0.5f };
+        var engine = new PetEngine(surface, new SequenceRandom(0, 0.9));
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 0.5f };
 
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Walk, pet.State);
-        Assert.False(pet.ClimbEdgeArmed);
-        pet.ClimbAttemptDelay = 0;
+        Assert.False(pet.Climb.EdgeArmed);
+        pet.Autonomy.ClimbAttemptDelay = 0;
         pet.Facing = FacingDirection.Left;
-        engine.Tick(pet, 0.1);
-        Assert.False(pet.ClimbEdgeArmed);
+        engine.Tick(pet, engineSettings, 0.1);
+        Assert.False(pet.Climb.EdgeArmed);
         Assert.Equal(PetState.Walk, pet.State);
 
         pet.FootPosition = new Vector2(160, 200);
-        engine.Tick(pet, 0.01);
-        Assert.True(pet.ClimbEdgeArmed);
+        engine.Tick(pet, engineSettings, 0.01);
+        Assert.True(pet.Climb.EdgeArmed);
     }
 
     [Fact]
@@ -306,16 +299,15 @@ public sealed class AutonomousMovementTests
         var surface = new DisplaySurface(new DisplaySnapshot(new[] { display }));
         var pet = new PetInstance(definition, new Vector2(21, 200))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 999,
-            ClimbAttemptDelay = 0
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 999, ClimbAttemptDelay = 0 }
         };
         pet.StartWalking(FacingDirection.Left);
-        var engine = new PetEngine(surface, new SequenceRandom(0)) { ClimbDesire = 1 };
+        var engine = new PetEngine(surface, new SequenceRandom(0));
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1 };
 
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Climb, pet.State);
-        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.TopWalk, pet.State);
         Assert.Equal(FacingDirection.Right, pet.Facing);
     }
@@ -332,19 +324,18 @@ public sealed class AutonomousMovementTests
         };
         var pet = new PetInstance(definition, new Vector2(219, 240))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 999,
-            ClimbAttemptDelay = 0
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 999, ClimbAttemptDelay = 0 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(surface, new SequenceRandom(0)) { ClimbDesire = 1 };
+        var engine = new PetEngine(surface, new SequenceRandom(0));
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1 };
 
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Climb, pet.State);
-        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, 0.1);
+        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.TopWalk, pet.State);
-        pet.TopDropDelay = 0;
-        for (var i = 0; i < 40 && pet.State != PetState.Idle; i++) engine.Tick(pet, 0.1);
+        pet.Climb.TopDropDelay = 0;
+        for (var i = 0; i < 40 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Idle, pet.State);
         Assert.Equal(110f, pet.FootPosition.Y);
     }
@@ -358,18 +349,17 @@ public sealed class AutonomousMovementTests
         var surface = new MutableSurface(new DisplaySnapshot(new[] { first }));
         var pet = new PetInstance(definition, new Vector2(219, 240))
         {
-            AutonomousTimersInitialized = true,
-            JumpAttemptDelay = 999,
-            ClimbAttemptDelay = 0
+            Autonomy = new() { TimersInitialized = true, JumpAttemptDelay = 999, ClimbAttemptDelay = 0 }
         };
         pet.StartWalking(FacingDirection.Right);
-        var engine = new PetEngine(surface, new SequenceRandom(0)) { ClimbDesire = 1 };
+        var engine = new PetEngine(surface, new SequenceRandom(0));
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1 };
 
-        engine.Tick(pet, 0.1);
-        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
+        for (var i = 0; i < 40 && pet.State == PetState.Climb; i++) engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.TopWalk, pet.State);
         surface.Provider = new DisplaySnapshot(new[] { second });
-        engine.Tick(pet, 0.1);
+        engine.Tick(pet, engineSettings, 0.1);
         Assert.Equal(PetState.Fall, pet.State);
         Assert.Equal(Vector2.Zero, pet.Velocity);
     }

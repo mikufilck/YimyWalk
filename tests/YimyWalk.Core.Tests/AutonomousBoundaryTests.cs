@@ -13,10 +13,11 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("target", new(300, 710, 500, 800), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom()) { JumpDesire = 1, ClimbDesire = 0 };
-        engine.Tick(pet, .01);
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, ClimbDesire = 0 };
+        engine.Tick(pet, engineSettings, .01);
         Assert.Equal(PetState.JumpCharge, pet.State);
-        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, .01);
+        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, .01);
         Assert.Equal(PetState.Idle, pet.State);
         Assert.Equal(710, pet.FootPosition.Y, 3);
         Assert.InRange(pet.FootPosition.X, 320, 480);
@@ -29,18 +30,19 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("high-target", new(300, 600, 500, 680), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom())
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 0,
             WindowJumpDesire = 1,
             ClimbDesire = 0
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.JumpCharge, pet.State);
         for (var i = 0; i < 200 && (pet.State is PetState.JumpCharge or PetState.Jump or PetState.Apex or PetState.Fall); i++)
-            engine.Tick(pet, .01);
+            engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.Idle, pet.State);
         Assert.Equal(600, pet.FootPosition.Y, 3);
@@ -56,14 +58,15 @@ public sealed class AutonomousBoundaryTests
         // still cannot be reached under the unchanged horizontal speed cap.
         surface.JumpCandidates = [new("too-far", new(1100, 200, 1250, 280), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom())
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 1,
             WindowJumpDesire = 1,
             ClimbDesire = 0
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.Jump, pet.State);
         Assert.InRange(Math.Abs(pet.Velocity.X), 0, Math.Min(definition.Movement.WalkSpeed, 1000));
@@ -77,26 +80,27 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("high-target", new(300, 600, 500, 680), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom())
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 0,
             WindowJumpDesire = 1,
             ClimbDesire = 0
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
         for (var i = 0; i < 20 && pet.State == PetState.JumpCharge; i++)
-            engine.Tick(pet, .1);
+            engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Jump, pet.State);
         var position = pet.FootPosition;
         var velocity = pet.Velocity;
         surface.JumpCandidates = [];
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(position.X + velocity.X * .01f, pet.FootPosition.X, 2);
         Assert.Equal(velocity.X, pet.Velocity.X, 2);
-        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, .01);
+        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, .01);
         Assert.Equal(720, pet.FootPosition.Y, 3);
     }
 
@@ -107,13 +111,14 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("target", new(300, 710, 500, 800), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom())
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 1,
             WindowJumpDesire = 0
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.Jump, pet.State);
         // A zero window-jump desire must keep the ordinary jump path. The
@@ -130,17 +135,18 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("target", new(300, 710, 500, 800), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom())
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 0,
             WindowJumpDesire = 1
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.JumpCharge, pet.State);
         Assert.True(pet.Velocity.X > 0);
-        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, .01);
+        for (var i = 0; i < 200 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, .01);
         Assert.Equal(710, pet.FootPosition.Y, 3);
     }
 
@@ -153,13 +159,14 @@ public sealed class AutonomousBoundaryTests
         var pet = NewWalker(definition, new(300, 720));
         // The first sample seeds the new attempt delay; the second sample is
         // the window-target branch, and the third allows the ordinary jump.
-        var engine = new PetEngine(surface, new SequenceRandom(0, 0.75, 0))
+        var engine = new PetEngine(surface, new SequenceRandom(0, 0.75, 0));
+        var engineSettings = PetRuntimeSettings.Defaults with
         {
             JumpDesire = 1,
             WindowJumpDesire = 0.5f
         };
 
-        engine.Tick(pet, .01);
+        engine.Tick(pet, engineSettings, .01);
 
         Assert.Equal(PetState.Jump, pet.State);
         Assert.Equal(60f, pet.Velocity.X, 3); // sampled window branch failed; ordinary jump ran
@@ -172,17 +179,18 @@ public sealed class AutonomousBoundaryTests
         var surface = new World { WindowLandingEnabled = true };
         surface.JumpCandidates = [new("target", new(300, 680, 500, 800), true, false, false, false)];
         var pet = NewWalker(definition, new(300, 720));
-        var engine = new PetEngine(surface, new FixedRandom()) { JumpDesire = 1, WindowJumpDesire = 1 };
-        engine.Tick(pet, .01);
-        for (var i = 0; i < 10 && pet.State == PetState.JumpCharge; i++) engine.Tick(pet, .1);
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { JumpDesire = 1, WindowJumpDesire = 1 };
+        engine.Tick(pet, engineSettings, .01);
+        for (var i = 0; i < 10 && pet.State == PetState.JumpCharge; i++) engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Jump, pet.State);
         var start = pet.FootPosition;
         var velocity = pet.Velocity;
         surface.JumpCandidates = [];
-        engine.Tick(pet, .1);
+        engine.Tick(pet, engineSettings, .1);
         Assert.Equal(start.X + velocity.X * .1f, pet.FootPosition.X, 3);
         Assert.Equal(velocity.X, pet.Velocity.X);
-        for (var i = 0; i < 100 && pet.State != PetState.Idle; i++) engine.Tick(pet, .1);
+        for (var i = 0; i < 100 && pet.State != PetState.Idle; i++) engine.Tick(pet, engineSettings, .1);
         Assert.Equal(720, pet.FootPosition.Y, 3);
     }
 
@@ -192,12 +200,13 @@ public sealed class AutonomousBoundaryTests
         using var definition = TestSpriteFactory.LoadSpriteOnly("attached");
         var surface = new World();
         var pet = NewWalker(definition, new(1259, 720));
-        var engine = new PetEngine(surface, new FixedRandom()) { ClimbDesire = 1, JumpDesire = 0 };
-        engine.Tick(pet, .1);
+        var engine = new PetEngine(surface, new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1, JumpDesire = 0 };
+        engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Climb, pet.State);
         Assert.False(pet.Feed());
         pet.ScaleOverride = 2;
-        engine.Tick(pet, .1);
+        engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Fall, pet.State);
     }
 
@@ -206,16 +215,17 @@ public sealed class AutonomousBoundaryTests
     {
         using var definition = TestSpriteFactory.LoadSpriteOnly("zero-desire");
         var pet = NewWalker(definition, new(1259, 720));
-        var engine = new PetEngine(new World(), new FixedRandom()) { ClimbDesire = 1 };
-        engine.Tick(pet, .1);
-        engine.ClimbDesire = 0;
-        engine.JumpDesire = 0;
-        engine.DefaultWalkEnabled = false;
-        engine.Tick(pet, .1);
+        var engine = new PetEngine(new World(), new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1 };
+        engine.Tick(pet, engineSettings, .1);
+        engineSettings = engineSettings with { ClimbDesire = 0 };
+        engineSettings = engineSettings with { JumpDesire = 0 };
+        engineSettings = engineSettings with { DefaultWalkEnabled = false };
+        engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Climb, pet.State);
         engine.BeginDrag(pet);
         var position = pet.FootPosition;
-        engine.Tick(pet, 100);
+        engine.Tick(pet, engineSettings, 100);
         Assert.Equal(PetState.Dragged, pet.State);
         Assert.Equal(position, pet.FootPosition);
     }
@@ -225,14 +235,15 @@ public sealed class AutonomousBoundaryTests
     {
         using var definition = TestSpriteFactory.LoadSpriteOnly("top-walk");
         var pet = NewWalker(definition, new(1259, 720));
-        var engine = new PetEngine(new World(), new FixedRandom()) { ClimbDesire = 1, JumpDesire = 0 };
-        engine.Tick(pet, .1);
-        for (var i = 0; i < 150 && pet.State == PetState.Climb; i++) engine.Tick(pet, .1);
+        var engine = new PetEngine(new World(), new FixedRandom());
+        var engineSettings = PetRuntimeSettings.Defaults with { ClimbDesire = 1, JumpDesire = 0 };
+        engine.Tick(pet, engineSettings, .1);
+        for (var i = 0; i < 150 && pet.State == PetState.Climb; i++) engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.TopWalk, pet.State);
         Assert.Equal(FacingDirection.Left, pet.Facing);
-        pet.TopDropDelay = 1000;
-        pet.FootPosition = new(21, pet.ClimbTopY);
-        engine.Tick(pet, .1);
+        pet.Climb.TopDropDelay = 1000;
+        pet.FootPosition = new(21, pet.Climb.TopY);
+        engine.Tick(pet, engineSettings, .1);
         Assert.Equal(PetState.Fall, pet.State);
         Assert.Equal(20, pet.FootPosition.X, 3);
         Assert.Equal(Vector2.Zero, pet.Velocity);
@@ -260,7 +271,7 @@ public sealed class AutonomousBoundaryTests
 
     private static PetInstance NewWalker(YimyWalk.Core.Characters.CharacterDefinition definition, Vector2 foot)
     {
-        var pet = new PetInstance(definition, foot) { AutonomousTimersInitialized = true };
+        var pet = new PetInstance(definition, foot) { Autonomy = new() { TimersInitialized = true } };
         pet.StartWalking(FacingDirection.Right);
         return pet;
     }

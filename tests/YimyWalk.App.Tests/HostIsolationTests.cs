@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using YimyWalk.App.Host;
+using YimyWalk.App.Settings;
+using YimyWalk.App.Windows;
 using YimyWalk.Core.Imaging;
 using YimyWalk.Core.Simulation;
 
@@ -8,6 +10,93 @@ namespace YimyWalk.App.Tests;
 
 public sealed class HostIsolationTests
 {
+    [Fact]
+    public void ALoadedRoleWithALongDirectoryNameCanBeSavedAsDefault()
+    {
+        StaTest.Run(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "YimyWalkLongRole-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var roleId = new string('a', 80);
+                var characters = WriteRoleFixture(root);
+                WriteRoleFixture(root, roleId);
+                var settings = new SettingsStore(Path.Combine(root, "settings"));
+                using var host = new AppHost(settings.RootDirectory) { CharacterRootOverride = characters };
+                host.Start();
+                host.SetSelectedRole(roleId);
+                Assert.Equal(roleId, settings.Load().Settings.SelectedRoleId);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+    }
+
+    [Fact]
+    public void MissingRoleSurvivesFallbackAndAnUnrelatedSettingsSave()
+    {
+        StaTest.Run(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "YimyWalkMissingRole-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var characters = WriteRoleFixture(root);
+                var settings = new SettingsStore(Path.Combine(root, "settings"));
+                Directory.CreateDirectory(settings.RootDirectory);
+                File.WriteAllText(settings.SettingsPath, """{"selectedRoleId":"slime","petRoster":[{"roleId":"missing","scaleOverride":1.7}]}""");
+                using (var host = new AppHost(settings.RootDirectory, StopwatchClock.Instance, null, restoreStartupPets: true))
+                {
+                    host.CharacterRootOverride = characters;
+                    host.Start();
+                    Assert.Equal("slime", Assert.Single(host.ActivePets).Definition.Id);
+                    host.GlobalScale = 1.4f;
+                }
+                var saved = settings.Load().Settings;
+                var original = Assert.Single(saved.PetRoster!);
+                Assert.Equal("missing", original.RoleId);
+                Assert.Equal(1.7f, original.ScaleOverride);
+                Assert.Equal(1.4f, saved.Scale);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+    }
+
+    [Fact]
+    public void FailedFoodWindowDoesNotPausePetsOrLeaveAnInvisibleServing()
+    {
+        StaTest.Run(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "YimyWalkFoodFailure-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var host = new AppHost(Path.Combine(root, "settings")) { CharacterRootOverride = WriteRoleFixture(root) };
+                host.Start();
+                host.CreateMany("slime", 1);
+                host.SpawnVirtualFood();
+                const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+                var windows = (Dictionary<Guid, FoodWindow>)typeof(AppHost).GetField("_foodWindows", privateInstance)!.GetValue(host)!;
+                Assert.Single(windows).Value.Dispose();
+
+                typeof(AppHost).GetMethod("Tick", privateInstance)!.Invoke(host, null);
+
+                Assert.Empty(windows);
+                Assert.Equal(0, host.VirtualFoodCount);
+                Assert.Equal(1, host.ActivePetCount);
+                Assert.False(host.IsPaused);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+    }
+
+    private static string WriteRoleFixture(string root, string roleId = "slime")
+    {
+        var characters = Path.Combine(root, "characters");
+        var role = Path.Combine(characters, roleId);
+        Directory.CreateDirectory(role);
+        using var png = new PngImage(96, 96, new Rgba32(40, 180, 80));
+        png.SaveAsPng(Path.Combine(role, "sprite.png"));
+        return characters;
+    }
+
     [Fact]
     public void RestartRestoresTheRosterAndItsOverridesAndRespectsAnEmptyDesktop()
     {
