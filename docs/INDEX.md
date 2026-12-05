@@ -237,6 +237,7 @@ Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / �
 | --- | --- | --- |
 | `docs/PROJECT_SPEC.md` | **用户原始需求全文**（M0–M4 分阶段） | 需求有疑问时读；**不要按实现进度改写它** |
 | [2026-12-05 架构复核](reviews/2026-12-05-architecture-review.md) | AR01–AR11 的基线证据与结论 | 修改 Core、AppHost 或管理页职责时读 |
+| [2026-12-05 桌宠与后台 CPU 竞争](reviews/2026-12-05-thread-budget.md) | 单屏 Windows 性能采样、隐藏场景对照、线程边界 | 评估仿真并行化或分层窗口呈现成本时读 |
 | `docs/reviews/2026-11-01-remediation.md` | R01–R13 的修正、测试与硬件未验证边界 | 本轮处置详细落点；后续行为变更仍写 STATUS |
 | `docs/reviews/2026-11-03-ui-components.md` | UI-01–05：重置遗漏、刷新选择丢失、共享编辑器 / 设置行 / 布局 / 列表与操作栏 | 改按钮及 UI 功能组件时按 ID 复核 |
 | `docs/MAINTENANCE.md` | **当前维护记忆**，可更新短摘要 | 快速接手，查看当前有效行为、四档状态、下一项任务；与 STATUS 同步 |
