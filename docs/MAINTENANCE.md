@@ -1,6 +1,6 @@
 # YimyWalk 当前维护记忆
 
-> 最近核对为 2026-12-05。维护分支 `codex/bootstrap`，当前正式版 **1.0.0**，维护支持从 1.0.0 开始。验证证据见 [STATUS](STATUS.md)，代码定位见 [INDEX](INDEX.md)，职责复核见 [架构审查](reviews/2026-12-05-architecture-review.md)。
+> 最近核对为 2026-12-05。维护分支 `codex/bootstrap`，当前正式版 **1.0.1**，维护支持从 1.0.0 开始。验证证据见 [STATUS](STATUS.md)，代码定位见 [INDEX](INDEX.md)，职责复核见 [架构审查](reviews/2026-12-05-architecture-review.md)。
 
 ## 项目与维护方向
 
@@ -28,7 +28,7 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 | 外部与图标边界 | 外部反馈默认关闭，读取前台进程 ID，沿用 program_opened 台词组，实际语义是前台切换。食物由程序绘制，气泡和食物整窗输入透明，也从宿主落脚与遮挡集合排除 |
 | 气泡与直接点击 | BubbleRenderer 绘制曲线、饰件和文字，BubbleWindow 按所在屏定位并被动置顶。轻点从 `[clicked]` 随机选句，替换上一条。骨头饼干触发咿米的 `[ate_bone]`，遵守气泡开关。鼠标移动超过系统阈值才向会话提交拖拽，暂停自主活动时仍可直接拖动 |
 | PNG 与角色 | Core 的 PngImage 只开放受限 PNG，采用 StbImageNext 1.0.0；ImageSharp 已从依赖图移除。三套随包角色仍为 1254×1254 / 单格 418×418，素材未改；cat 只作测试 fixture |
-| 版本与构建 | 版本真源 Directory.Build.props = 1.0.0；构建、publish 与验包脚本从同一文件读取默认值。.sln 为 Core / App / Core.Tests / App.Tests / CharacterValidator 五个项目 |
+| 版本与构建 | 构建、publish 与验包脚本从 `Directory.Build.props` 读取默认版本。`.sln` 包含 Core / App / Core.Tests / App.Tests / CharacterValidator 五个项目 |
 | 界面文案 | 用户可见文字集中在 `UI/Pages/*.cs` 与 `UI/TrayIconHost.cs`；枚举转中文经 `UI/UiText.cs`。直接描述功能，统一「桌宠 / 设置 / 默认值 / 缩放 / 倾向」，保留真实错误和全局开关影响。保存失败时任意页底部显示链接，点击进入设置重试，成功后隐藏 |
 | 单只设置 | NumberOverrideEditor 统一五组数值的全局继承、百分比换算与静默刷新；切换目标不串值。恢复默认调用 AppHost.ResetPetOverrides，同时清除行为和缩放。详情显示饱腹或饥饿读数 |
 | 角色操作 | 页头刷新按角色 ID 保留当前预览选择与首行，缺失时才回退默认角色；点击设为默认才改变创建角色。列表同步核对显示名及默认标记 |
@@ -43,9 +43,9 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 | 档位 | 结果 |
 | --- | --- |
 | ① 代码已实现 | 会话命令、运行设置快照、显式状态转换、进食资格、管理页接口、被动窗口，及阵容和长角色名存档修正 |
-| ② 构建通过 | Release x64 App 与桌面验收工具构建通过 |
+| ② 构建通过 | 1.0.1 自包含 Windows x64 便携包、解包与 GitHub 下载校验通过 |
 | ③ Core 测试通过 | Core 198 / App 29 均通过，0 失败、0 跳过 |
-| ④ Windows 桌面已验证 | 单屏 144 DPI 的覆盖范围与复跑边界见 [本轮交接](STATUS.md#2026-12-05-架构复核与双语说明) |
+| ④ Windows 桌面已验证 | 1.0.1 单屏 144 DPI 的桌面输入、窗口落脚与 1 / 10 / 50 / 100 只创建清空通过。见 [发布交接](STATUS.md#2026-12-05-v101-正式发布) |
 
 **Windows 桌面未验证**：至少两块扩展显示器的矩阵、真实负坐标布局、物理拔插、睡眠唤醒、完整 OS DPI 组合和长时间资源趋势。UI 渲染的 96/120/144/192 DPI 像素计算不是操作系统 DPI 切换验收。短测试清空的 GDI 回落不等同于长期无泄漏。
 
@@ -63,7 +63,7 @@ GitHub 已启用私下漏洞报告。对外联系渠道、支持版本和披露�
 
 咿米彩色和线稿原画获准随官方包发布。原图、改图和含原画的重打包须由素材权利人另行授权。将来如采用 CC BY-NC-SA 4.0，先记录权利人同意的具体文件和署名方式；当前资产按 [咿米原画条款](../LICENSE.md#咿米原画) 处理。
 
-当前正式版为 [v1.0.0](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.0)，标签指向 `f95aabc`，当前为 latest。Windows x64 ZIP 和 SHA256SUMS.txt 已发布并完成下载校验。证据见 [正式发布记录](STATUS.md#2026-12-02-v100-正式发布)，本地产物位于 `artifacts/release-1.0.0/`。后续修改进入下一维护版本。组件维护继续复用 NumberOverrideEditor / SettingRows / UiLayout，多屏等硬件验收具备条件时继续。
+当前正式版 `v1.0.1` 标签指向 `64992ef`，Windows x64 ZIP 和 SHA256SUMS.txt 已完成下载校验。本地产物位于 `artifacts/release-1.0.1/`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.1) · [正式发布记录](STATUS.md#2026-12-05-v101-正式发布)
 
 保留 HardLimit 公开 API 与 WarningLimit 设置字段的兼容性；它们未在生产启用，不自动构成获准删除的理由。后续结构拆分由实际改动需要决定，不照抄旧评审的拆类数量目标。
 

@@ -1,3 +1,14 @@
+# 2026-12-05 v1.0.1 正式发布
+
+正式发布 `v1.0.1`，标签指向发布提交 `64992eff62858e442c994e571bba8bc4a6140f71`。GitHub Release ID `469938016`，已核对为 latest，`draft=false`、`prerelease=false`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.1)
+
+- ① 代码已实现。本版包含阵容缺失角色的存档保全、长角色目录名保存、食物到达判定、食物和气泡故障隔离、会话拖拽命令及管理器职责整理。角色精灵素材与 1.0.0 一致。包内收录现行项目条款、第三方声明及随包 .NET 许可。[架构复核](reviews/2026-12-05-architecture-review.md)
+- ② 构建通过。从干净的发布提交构建 Windows x64 自包含包。`YimyWalk.exe` 文件版本为 `1.0.1.0`，产品版本为 `1.0.1+64992eff62858e442c994e571bba8bc4a6140f71`。发布目录和 ZIP 解包各验得 `PACKAGE PASS VERSION=1.0.1 FILES=21 CHECKSUMS=20`。ZIP 解包逐文件与发布目录一致，GitHub 两份附件的大小和 SHA-256 已核对，并重新下载验证。
+- ③ Core 测试通过。发布脚本实跑 Core 198 项、App 29 项，0 失败、0 跳过。发布提交的 Windows 和 Ubuntu CI 均通过。[GitHub Actions](https://github.com/mikufilck/YimyWalk/actions/runs/47464990198)
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI 运行 `desktop-input-smoke.ps1`，结果 `RESULT PASS`，覆盖拖拽、捕获丢失、菜单跟随、点击穿透、进食和全屏收起。`desktop-smoke.ps1 -Landing` 验证窗口落脚、关窗后下落及 1 / 10 / 50 / 100 只创建清空。Windows 桌面未验证双扩展屏、系统 DPI 切换、独占全屏与休眠恢复。
+
+ZIP 为 70,150,571 字节，SHA-256 `8EDB77E1433CE0561063B07A8770CE07F9AE8737CAF25CBD818BEC93D524B29A`。本地构建、桌面与远端附件证据位于 `artifacts/release-1.0.1/`。[Windows x64 ZIP](https://github.com/mikufilck/YimyWalk/releases/download/v1.0.1/yimywalk-v1.0.1-win-x64.zip) · [SHA256SUMS.txt](https://github.com/mikufilck/YimyWalk/releases/download/v1.0.1/SHA256SUMS.txt)
+
 # 2026-12-05 桌宠与游戏并行时的线程评估
 
 基线 `f755e17`。用独立后台 CPU 负载对照单屏桌宠运行，测量 `AppHost.Tick` 和进程 CPU 时间。1 和 10 只的回调频率基本持平。100 只可见时出现长帧，保持仿真并隐藏窗口后，帧处理 P95 从 122.755 ms 降到 0.565 ms。结论为保留当前线程模型，大阵容窗口更新成本作为后续性能定位入口。[性能记录](reviews/2026-12-05-thread-budget.md)
