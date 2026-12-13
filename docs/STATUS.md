@@ -1,3 +1,14 @@
+# 2026-12-13 v1.1.0 正式发布
+
+正式发布 `v1.1.0`，注解标签指向发布提交 `25c8b2dde2e826c4d20d80050e05d3e8c495042f`（特性提交 `14e1dc7`）。GitHub Release ID `480116892`，已核对为 `Latest`，`draft=false`、`prerelease=false`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.1.0)
+
+- ① 代码已实现。本版包含分层窗口共享 `HBITMAP` 与仅位移零位图重传优化、数据驱动的 `animation.eatFrames` / `eatFps` 与可选 `actions.png` 扩展动作图集、角色 ID 硬编码清理、`RosterPlanner` 与 `session.active` 异常退出安全恢复、多根目录扫描与可写用户角色目录导入、动作循环预览、按角色移除、本地时段与状态事件台词、弹跳玩具球、1D 空间分桶角色间互动、桌宠完全点击穿透（含托盘恢复入口）及本地内部指令栏。随包角色原始 `sprite.png` 字节未改。
+- ② 构建通过。从干净的发布提交 `25c8b2d` 构建 Windows x64 自包含便携包。`YimyWalk.exe` 文件版本 `1.1.0.0`，产品版本 `1.1.0+25c8b2dde2e826c4d20d80050e05d3e8c495042f`。发布目录和 ZIP 解包均通过 `PACKAGE PASS VERSION=1.1.0 FILES=21 CHECKSUMS=20`，21 个文件逐一哈希一致。GitHub 两份附件大小与 SHA-256 已核对，并重新从远端下载验证通过（`REMOTE_DOWNLOAD_VERIFY_PASS`）。
+- ③ Core 测试通过。发布脚本实跑 Core **207** 项、App **32** 项，0 失败、0 跳过。发布提交的 GitHub Actions（Ubuntu + Windows 矩阵）全部通过。[GitHub Actions](https://github.com/mikufilck/YimyWalk/actions/runs/49071316581)
+- ④ Windows 桌面已验证。单屏 2560×1600、144 DPI 下完成 `ManagerUiSmoke`（像素/全量/五页默认与最小尺寸/双向翻页）、`desktop-smoke.ps1 -Landing`（窗口落脚、关窗再下落及 1/10/50/100 创建清空零 GDI 漂移）与 `desktop-input-smoke.ps1`（`RESULT PASS`，覆盖数据驱动的咿米骨头台词与进食三帧、点击穿透、焦点、拖拽、脚下菜单、全屏收起与托盘生命周期）。Windows 桌面未验证双扩展屏、真实负坐标布局、物理拔插、系统 DPI 切换、独占全屏与休眠恢复。
+
+ZIP 为 70,165,931 字节，SHA-256 `412D5EE17638272AE6B99031AE89E8DD6BAA25E228B1DC0712DE2A026DA841E4`；`SHA256SUMS.txt` 为 94 字节，SHA-256 `5D42FC9BB24950528EA53EABA0DB59EA47FD59941A1C19B638D690BD24CCE9DB`。本地产物与远端回检证据位于 `artifacts/release-1.1.0/`。[Windows x64 ZIP](https://github.com/mikufilck/YimyWalk/releases/download/v1.1.0/yimywalk-v1.1.0-win-x64.zip) · [SHA256SUMS.txt](https://github.com/mikufilck/YimyWalk/releases/download/v1.1.0/SHA256SUMS.txt)
+
 # 2026-12-13 渲染热路径优化、数据驱动解耦与 M3/M4 扩展
 
 基线 `ee65bd0`（`v1.0.1`）。本轮完成渲染热路径优化、角色硬编码解耦、`AppHost` 阵容规划抽离、微热路径清理，以及无需新增外部美术素材即可落地的 M3/M4 扩展能力（角色导入与动态预览、事件台词、完全点击穿透、扩展动作图集 `actions.png`、弹跳玩具球、角色间轻度互动、异常退出安全恢复与本地内部指令）。角色原始 `sprite.png` 字节未改。

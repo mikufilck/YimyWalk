@@ -43,7 +43,7 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 | 档位 | 结果 |
 | --- | --- |
 | ① 代码已实现 | 渲染热路径（缓存 `HBITMAP` + 仅位移 `SetWindowPos`）、角色数据驱动解耦、`RosterPlanner` 与安全恢复、多根角色目录与导入、`actions.png`、事件台词、点击穿透、弹跳玩具球、角色间互动与内部指令 |
-| ② 构建通过 | 解决方案 5 个项目与 4 个桌面验收工具 Release x64 0 警告 0 错误，三套随包角色校验通过（本轮未重建便携发布包） |
+| ② 构建通过 | 1.1.0 自包含 Windows x64 便携包、ZIP 解包与 GitHub 远端下载校验通过（`FILES=21 CHECKSUMS=20`）；4 个桌面验收工具 0 警告 0 错误 |
 | ③ Core 测试通过 | Core 207 / App 32 均通过，0 失败、0 跳过 |
 | ④ Windows 桌面已验证 | 单屏 2560×1600 144 DPI 下，`ManagerUiSmoke`（像素/全量/五页默认与最小尺寸/双向翻页）、`desktop-smoke -Landing`（落脚与 1/10/50/100 零 GDI 漂移）与 `desktop-input-smoke`（`RESULT PASS`）均通过。见 [2026-12-13 交接](STATUS.md#2026-12-13-渲染热路径优化数据驱动解耦与-m3m4-扩展) |
 
@@ -63,7 +63,7 @@ GitHub 已启用私下漏洞报告。对外联系渠道、支持版本和披露�
 
 咿米彩色和线稿原画获准随官方包发布。原图、改图和含原画的重打包须由素材权利人另行授权。将来如采用 CC BY-NC-SA 4.0，先记录权利人同意的具体文件和署名方式；当前资产按 [咿米原画条款](../LICENSE.md#咿米原画) 处理。
 
-当前正式版 `v1.0.1` 标签指向 `64992ef`，Windows x64 ZIP 和 SHA256SUMS.txt 已完成下载校验。本地产物位于 `artifacts/release-1.0.1/`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.1) · [正式发布记录](STATUS.md#2026-12-05-v101-正式发布)
+当前正式版 `v1.1.0` 标签指向 `25c8b2d`，Windows x64 ZIP 和 SHA256SUMS.txt 已完成远端下载校验，GitHub Actions CI 通过。本地产物位于 `artifacts/release-1.1.0/`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.1.0) · [正式发布记录](STATUS.md#2026-12-13-v110-正式发布)
 
 保留 HardLimit 公开 API 与 WarningLimit 设置字段的兼容性；它们未在生产启用，不自动构成获准删除的理由。后续结构拆分由实际改动需要决定，不照抄旧评审的拆类数量目标。
 
