@@ -3,7 +3,7 @@
 > **用途**：把「要改什么 → 去哪个文件 → 读哪份文档」压缩成一页，减少每次都全仓库搜索的成本。
 > **读法**：先读 [`AGENTS.md`](../AGENTS.md)（约束与命令），再用本页定位；具体行为以源码为准。
 > **维护约定**：新增/删除/改名 顶层目录、项目、枢纽文件、`scripts/*.ps1`、`tools/*` 时**必须同步本页**。
-> **最后核对**：2026-12-05，维护分支 `codex/bootstrap`、版本 1.0.1。当前行为与验证见 [`MAINTENANCE.md`](MAINTENANCE.md)。
+> **最后核对**：2026-12-13，维护分支 `codex/bootstrap`、版本 1.1.0。当前行为与验证见 [`MAINTENANCE.md`](MAINTENANCE.md)。
 > **快速接手**：[当前维护记忆](MAINTENANCE.md) → [最新交接](STATUS.md) → [架构复核](reviews/2026-12-05-architecture-review.md)。首次接手还需读取 [原始需求](PROJECT_SPEC.md)。
 
 按任务读取：[Core §3](#3-yimywalkcore-模块地图) · [App §4](#4-yimywalkapp-模块地图) · [测试 §5](#5-测试地图testsyimywalkcoretests) · [工具/脚本 §6](#6-工具与脚本入口) · [文档 §7](#7-文档地图) · [命令 §9](#9-常用命令) · [改动落点 §11](#11-改动落点-checklist)。不必每次加载全部模块表。
@@ -83,22 +83,25 @@ graph TD
 | `Characters/CharacterLoader.cs` | `CharacterLoader`（静态，持有**全部校验上限常量**） | 读 PNG 头 → 校验尺寸/Alpha/像素数 → 切 3×3 帧 → 读可选 `character.json`、`dialogue.txt` |
 | `Characters/CharacterDefinition.cs` | `CharacterDefinition` | 一个角色的**不可变共享数据**：帧、缩放、锚点、运动、台词、动画；含 `SelectFrame` |
 | `Characters/CharacterFormat.cs` | `CharacterFrame/Movement/Defaults/Animation`、`Anchor`、`FrameKind`、`CharacterLoadException` | 角色格式的纯数据契约 |
-| `Characters/CharacterCatalog.cs` | `CharacterCatalog`、`CharacterScanFailure` | 扫描角色根目录；**刷新失败保留上一份可用定义**；管理定义租约 |
-| `Characters/DialogueSet.cs` | `DialogueSet` | 分组台词，组名大小写不敏感，缺组逐级回退内置默认 |
+| `Characters/CharacterCatalog.cs` | `CharacterCatalog`、`CharacterScanFailure` | 扫描单根或多根角色目录（随包 + 用户可写目录）；**刷新失败保留上一份可用定义**；管理定义租约 |
+| `Characters/CharacterImporter.cs` | `CharacterImporter`、`CharacterImportResult` | 先校验再复制单张 3×3 PNG 或角色目录到用户目录，过滤脚本/二进制等非安全文件，不改动源文件 |
+| `Characters/DialogueSet.cs` | `DialogueSet` | 分组台词（含 `hungry`/`fall`/`ate`/`idle_long`/`morning`/`night`/`social` 默认组），组名大小写不敏感，缺组逐级回退 |
 | `Display/DisplayContracts.cs` | `DisplayId`、`DisplayInfo`、`IDisplayProvider`、`DisplaySnapshot` | 显示器拓扑快照、按点/按 ID 解析、跨屏水平移动边界（全程保留负坐标） |
 | `Display/SurfaceSelection.cs` | `SurfaceSelector`、`BallisticMotion`、`JumpTargetPlanner`、`WindowSurfaceCandidate`、`SurfaceSelection`、`JumpTarget` | 窗口顶面候选筛选、下落落点选择、跳跃弹道推进与可达性二分求解 |
 | `Resources/DefinitionLease.cs` | `DefinitionLease`（嵌套 `LeaseHandle`） | **资源生命周期枢纽**：`ConditionalWeakTable` 实现多所有者 + 实例 + 渲染器引用计数，最后一个引用释放才回收 |
-| `Settings/SettingsDocument.cs` / `PetRosterEntry.cs` | `SettingsDocument`、`PetRosterEntry` | 持久化设置与阵容 DTO，序列化边界校验。角色 ID 与加载器使用同一规则 |
+| `Settings/SettingsDocument.cs` / `PetRosterEntry.cs` / `RosterPlanner.cs` | `SettingsDocument`、`PetRosterEntry`、`RosterPlanner` | 持久化设置（含 `ClickThroughEnabled`/`SocialEnabled`）、阵容 DTO，以及启动恢复、缺失保全与异常退出安全恢复规划 |
 | `Startup/StartupDiagnostics.cs` | `StartupDiagnostics`、`StartupDiagnostic` | 启动前角色可用性检查 → `CHARACTER_ROOT_MISSING` / `CHARACTERS_EMPTY` / `CHARACTERS_INVALID` |
 | `Simulation/SimulationContracts.cs` | `WorldRect`、`IWorldSurface`、`IRandomSource`、`PetState`、`FacingDirection` | 世界、随机、表面抽象与枚举，定义统一的地面移动状态谓词 |
-| `Simulation/PetState.cs` | — | ⚠️ **空文件**（只有注释）；`PetState` 枚举实际在 `SimulationContracts.cs` |
 | `Simulation/PetEngine.cs` | `PetEngine` | **物理 + 自主行为枢纽**：Idle / Walk / JumpCharge / Jump / Apex / Fall / Climb / TopWalk / Eat / Dragged |
 | `Simulation/PetInstance.cs` / `PetSimulationState.cs` | `PetInstance`、`AutonomousMotion`、`JumpCharge`、`ClimbMotion`、`DisplayAttachment` | 单宠状态、行为覆盖、缩放覆盖与显式状态转换 |
 | `Simulation/PetRuntimeSettings.cs` | `PetRuntimeSettings` | 已归一化的不可变运行设置，每个仿真步共用一份 |
-| `Simulation/PetSession.cs` | `PetSession` | **实例所有权枢纽**：定义与实例管理、暂停、拖拽命令、设置快照、食物帧顺序、可选 `HardLimit` |
+| `Simulation/PetSession.cs` | `PetSession` | **实例所有权枢纽**：定义与实例管理、按角色移除、暂停、拖拽命令、设置快照、食物帧顺序、可选 `HardLimit` |
 | `Simulation/PetBehaviorOverrides.cs` | `BooleanOverride`、`PetBehaviorOverrides` | 单实例「跟随/开/关/自定义」三态解析与钳制 |
-| `Simulation/DialogueScheduler.cs` | `DialogueScheduler`、`DialogueBubble` | 气泡准入：全局可见上限、每宠冷却、过期回收 |
-| `Simulation/VirtualFoodSystem.cs` | `VirtualFoodSystem`、`VirtualFoodTarget`、`VirtualFoodState` | 单份食物的生成、认领、消费、超时和进食事件。通过目标意图让引擎移动，由 PetSession 统一推进 |
+| `Simulation/DialogueScheduler.cs` / `DialogueEventTracker.cs` | `DialogueScheduler`、`DialogueBubble`、`DialogueEventTracker` | 气泡准入限流与过期回收；早晚时段（休眠防补发）、饥饿、久呆与高坠事件采样 |
+| `Simulation/VirtualFoodSystem.cs` | `VirtualFoodSystem`、`VirtualFoodTarget`、`VirtualFoodState` | 单份食物的生成、认领、消费、超时和进食事件，复用查表字典减少每帧分配 |
+| `Simulation/VirtualToySystem.cs` | `VirtualToySystem`、`VirtualToyTarget` | 程序生成的弹跳玩具球物理与桌宠追逐拍球互动 |
+| `Simulation/PetSocialSystem.cs` | `PetSocialSystem`、`SocialEncounter` | 1D 空间分桶的轻量角色间相遇打招呼与防重叠 |
+| `Simulation/CommandDispatcher.cs` | `CommandDispatcher`、`ICommandTarget`、`CommandResult` | 进程内安全指令解析与分发（`/create`、`/delete-all`、`/clear`、`/pause`、`/resume`、`/feed`、`/toy`、`/clickthrough`、`/social`、`/help`） |
 | `Simulation/BatchRequestQueue.cs` | `BatchRequestQueue<T>` | 平台无关的延迟工厂队列（`Enqueue/Drain(max)/Cancel`） |
 | `Properties/AssemblyInfo.cs` | — | `InternalsVisibleTo("YimyWalk.Core.Tests")` |
 
@@ -120,9 +123,10 @@ graph TD
 | `Host/BatchCreationQueue.cs` | 1 ms 计时器，每 tick `Drain(8)`，维护 Pending/Active 计数 |
 | `Host/RuntimeServices.cs` | `IMonotonicClock` / `StopwatchClock`、`IAppLog` / `AppLog`：可注入单调时间、有限且不含用户内容的运行日志 |
 | `Host/SystemRandomSource.cs` | `Random.Shared` → `IRandomSource` |
-| `Rendering/FrameSurfaceCache.cs` | 按 (定义, 帧, 镜像, 缩放) 缓存位图 + Alpha 掩码；每个 `RenderedSurface` 持定义租约，调用方必须持 `SurfaceLease`；缓存 64 MiB，按真实尺寸建键并淘汰未用项，在用引用保持有效 |
-| `Rendering/LayeredWindowRenderer.cs` | 分步检查句柄与 `UpdateLayeredWindow`；失败仍释放已获得资源，错误由宿主诊断处理 |
+| `Rendering/FrameSurfaceCache.cs` | 按 (定义, 帧, 镜像, 缩放) 缓存位图、Alpha 掩码与惰性共享 `HBITMAP`；每个 `RenderedSurface` 持定义租约，调用方必须持 `SurfaceLease`；缓存 64 MiB |
+| `Rendering/LayeredWindowRenderer.cs` | 支持缓存 `HBITMAP` 呈现（`PresentCached`）、仅坐标更新（`Move` / `SetWindowPos`）与 `Bitmap` 呈现；失败仍释放已获得资源 |
 | `Rendering/BubbleRenderer.cs` | 程序绘制的咿米气泡、独立文字、按 DPI / 工作区限宽换行与定位；`BubbleArtwork` 由窗口负责释放 |
+| `Rendering/ToyRenderer.cs` / `Windows/ToyWindow.cs` | 程序绘制的弹跳毛线玩具球与整窗穿透、不激活分层窗口 |
 | `Settings/SettingsStore.cs` | `%LocalAppData%\YimyWalk\settings.json`（+`.bak`/`.tmp`）、`File.Replace` 原子替换、主文件损坏回退备份。Core `PetRosterEntry` 记录阵容和单只覆盖 |
 | `Settings/SettingsSaveCoordinator.cs` | 300 ms 合并写入；暴露 Applied/Saving/Saved/Failed + Error + Retry |
 | `Startup/StartupFailure.cs` | MessageBox + `startup-error.log`；退出码 2（已知诊断）/ 1（未知异常） |
@@ -139,20 +143,21 @@ graph TD
 | `UI/Controls/NumberOverrideEditor.cs` | 单只数值覆盖：跟随全局开关 + 数值框，静默绑定 / 百分比换算 / 焦点与目标切换 |
 | `UI/Controls/UiLayout.cs` | 共享内容栈、流式操作行与列表 / 详情分栏；页面只提供内容 |
 | `UI/Controls/SettingRows.cs` / `ManagerChrome.cs` / `CompanionMenuRenderer.cs` | 设置行、自定义窗口操作与托盘菜单配色 |
-| `UI/TrayIconHost.cs` | `NotifyIcon` + 右键菜单（打开管理器 / 隐藏 / 显示 / 清空 / 退出） |
+| `UI/TrayIconHost.cs` | `NotifyIcon` + 右键菜单（打开管理器 / 清空 / 隐藏 / 显示 / 桌宠点击穿透开关 / 退出） |
+| `UI/UiText.cs` | 角色显示名、状态枚举、保存状态与按钮通用中文文案映射 |
 | `UI/AppIcon.cs` | 读取嵌入资源 `yimywalk.ico`（EXE / 管理窗口 / 托盘图标三处一致） |
 | `UI/PetListProjection.cs` | 以 `Guid` 为主键的行模型与选中态投影 |
 | `UI/InstanceSettingState.cs` | 生成走动 / 气泡的全局开关状态及暂停提示；数值设置不重复显示来源与数值 |
-| `UI/Controls/CharacterFramePreview.cs` | 单帧 idle(index 0) 静态预览（按原分辨率取帧 + NearestNeighbor） |
+| `UI/Controls/CharacterFramePreview.cs` | 原帧静态预览与可选发呆/走路/跳跃动态循环预览（按原分辨率取帧并管理 `SurfaceLease`） |
 | `UI/Controls/JournalBook.cs` / `JournalTurn.cs` | 手账装订、书签、页面容器与折页动画 |
 | `UI/Controls/JournalStyle.cs` / `JournalNote.cs` | 页色、贴纸、胶带和便签 |
 | `UI/Controls/CharacterPostcard.cs` | 贴纸照片、蝴蝶结、邮戳和票根齿孔 |
 | `UI/Controls/PetContextMenu.cs` | 桌宠脚下的透明工具栏，右键切换显隐，随实例移动 |
-| `UI/Pages/OverviewPage.cs` | 桌面：角色原帧预览、票根创建与全局操作菜单 |
+| `UI/Pages/OverviewPage.cs` | 桌面：角色原帧预览、票根创建与全局操作菜单（含投放食物 / 玩具球） |
 | `UI/Pages/PetsPage.cs` | 桌宠：列表、身份 / 状态区、统一单只设置与固定操作栏；恢复默认包含缩放 |
-| `UI/Pages/CharactersPage.cs` | 角色：列表、详情、idle 预览；页头刷新保留预览选择，预览下设为默认 |
-| `UI/Pages/InteractionsPage.cs` | 互动：全局默认（走动/气泡/饥饿/外部反馈/活跃度）+ 气泡总闸（优先级为运行级，设置实际会持久化） |
-| `UI/Pages/SettingsPage.cs` | 设置：全局缩放、首选显示器、窗口顶部落脚、全屏收起桌宠、保存状态与重试 |
+| `UI/Pages/CharactersPage.cs` | 角色：列表、详情、静态/动态动作预览、设为默认、打开用户目录、导入 PNG/目录、按角色移除 |
+| `UI/Pages/InteractionsPage.cs` | 互动：全局默认（走动/气泡/饥饿/外部反馈/活跃度）+ 气泡总闸 + 角色间互动开关 |
+| `UI/Pages/SettingsPage.cs` | 设置：全局缩放、首选显示器、窗口顶部落脚、全屏收起、桌宠点击穿透、快捷指令栏、保存状态与重试 |
 | `Resources/` | `yimywalk.ico`、`icon_yimy.png`、`logo.png` |
 
 ---
@@ -190,7 +195,7 @@ graph TD
 
 ### 新增回归与 Windows App 测试
 
-Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / 限制）、`FoodMotionRegressionTests.cs`（暂停 / 覆盖 / 速度 / 消费）、`PngBoundaryTests.cs`（像素往返 / CRC / 截断），`BatchCreationTests.cs` 补充紧凑大请求。App 的 `BubbleRenderingTests.cs` 验证皮肤透明度、边角不拉伸、文字换行 / 限高、DPI 和负坐标定位。
+Core 新增 `MaintenanceRegressionTests.cs`（租约 / 扫描事务 / 无聊 / 限制）、`FoodMotionRegressionTests.cs`（暂停 / 覆盖 / 速度 / 消费）、`PngBoundaryTests.cs`（像素往返 / CRC / 截断）、`ExtendedFeatureTests.cs`（`RosterPlanner` / `eatFrames` / `actions.png` / 多根目录与安全导入 / 事件台词 / 空间分桶社交 / 玩具球 / 内部指令 / 按角色移除与新设置字段），`BatchCreationTests.cs` 补充紧凑大请求。App 的 `BubbleRenderingTests.cs` 验证皮肤透明度、边角不拉伸、文字换行 / 限高、DPI 和负坐标定位。
 
 `tests/YimyWalk.App.Tests/`：`SettingsStoreTests.cs`（两条写入路径的备份保全）、`RenderingTests.cs`（预算 / 引用 / GDI 失败清理）、`ArchitectureTests.cs`（可见性 / P/Invoke / 有限日志）、`HostIsolationTests.cs`（临时设置、阵容恢复、长角色 ID 和窗口失败隔离）、`ManagerPageTests.cs`（假命令实现与页面控件）、`StaTest.cs`（STA 测试入口）、`CharacterPermissionTests.cs`（实际 ACL 拒读）、`AssemblyInfo.cs`（Windows 资源断言串行化）。
 
@@ -328,7 +333,7 @@ CI 在 Ubuntu 运行 Core、Windows 运行 Core/App 并编译 smoke；均不执�
 
 原审查 R01–R13 的实现修正与验证见 [修复记录](reviews/2026-11-01-remediation.md)；原审查保留为当时快照。当前摘要见 MAINTENANCE，后续改动按 ID 在 STATUS 交接。
 
-- `PetState` 枚举仍位于 `SimulationContracts.cs`，同名 `PetState.cs` 只留历史注释；不是新功能入口。
+- `PetState` 枚举位于 `SimulationContracts.cs`（历史空文件 `PetState.cs` 已清理）。
 - `HardLimit` 是可选公开 API，`WarningLimit` 是已序列化字段；生产未启用，兼容处理优先。
 - `MainForm` 没有赋值，消息循环由 ApplicationContext 持有；管理器从 `_manager` 与托盘追踪。
 - 工具有 App 内部接口与反射访问，重命名后需要单独构建 / 执行相关工具。

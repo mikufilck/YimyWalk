@@ -1,6 +1,6 @@
 # YimyWalk 当前维护记忆
 
-> 最近核对为 2026-12-05。维护分支 `codex/bootstrap`，当前正式版 **1.0.1**，维护支持从 1.0.0 开始。验证证据见 [STATUS](STATUS.md)，代码定位见 [INDEX](INDEX.md)，职责复核见 [架构审查](reviews/2026-12-05-architecture-review.md)。
+> 最近核对为 2026-12-13。维护分支 `codex/bootstrap`，当前正式版 **1.1.0**，维护支持从 1.0.0 开始。验证证据见 [STATUS](STATUS.md)，代码定位见 [INDEX](INDEX.md)，职责复核见 [架构审查](reviews/2026-12-05-architecture-review.md)。
 
 ## 项目与维护方向
 
@@ -16,17 +16,17 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 
 | 主题 | 当前实现与定位 |
 | --- | --- |
-| 启动 / 关闭 | 首次启动创建一只 `咿米_Yimy`，缺失时回退 `slime` / 首个可用角色。之后从默认显示器分批恢复角色、数量和单只覆盖。暂时找不到的角色与覆盖保留在存档中，临时回退宠物不计入阵容。显式清空后保持空桌面。托盘打开管理器，普通关闭隐藏回托盘，显式退出结束宿主 |
+| 启动 / 关闭 | 启动规划由 `RosterPlanner` 承担：首次启动创建一只 `咿米_Yimy`（缺失回退 `slime`/首个可用），之后分批恢复角色、数量与单只覆盖；暂时找不到的角色保留在存档中。启动时写入 `session.active` 哨兵并在正常退出时清除；若上次异常退出且待恢复数量超过 5 只，进入安全恢复模式仅恢复 1 只并保全原阵容。显式清空后保持空桌面。托盘打开管理器、切换点击穿透与退出 |
 | 时间与诊断 | `RuntimeServices` 提供注入的单调时钟。日志仅写稳定操作码和异常类型，每份约 1 MiB、一份轮换、同类限频。帧循环故障暂停，单宠、食物窗口、气泡窗口与批量失败分别隔离 |
 | 资源所有权 | 定义通过 DefinitionLease 共享；渲染窗口与预览必须持有 SurfaceLease，先释放 handle 再释放定义使用权。禁止拿到裸 surface 后丢弃 handle |
-| 像素与缓存 | 最终缩放统一走 `PetLimits.EffectiveScale`，单边 ≤1024、总像素 ≤1,048,576；缓存像素 + alpha 预算 64 MiB。预算紧张保留上一帧并显示诊断，不代表整个进程内存上限 |
-| 投放、争食与饱腹 | 脚下工具栏和首页「更多操作」都调用投放，每次一份，位置是所选显示器工作区底部中央。可达且未饱腹的桌宠按距离认领，一份只被一只吃掉。饱腹是 30 秒仿真计时，会让出新食物，并提升自主走动和普通跳跃的倾向。PetSession 与物理同 Tick 推进，暂停时计时冻结 |
-| 行为 | 行走上限统一 2000 px/s；发呆等待在 `idleSecondsMin`–`idleSecondsMax` 随机一次（默认 5–35 秒），自主行走受 `walkSecondsMin`–`walkSecondsMax` 限制（默认 3–20 秒）且到时回到发呆；跟随食物不受行走时长限制。全局缩放与实例覆盖的合成结果仍包含角色倍率和 DPI，超过最终像素预算会限制呈现大小 |
-| 动画播放 | `character.json` 的 `animation.idleFrames` / `walkFrames` 覆盖默认序列。`walkStridePixels` 按实际位移推进，否则按时间。`rendering.sampling` 控制最近邻 / 双三次。`TransitionTo` 在状态实际变化时重置时间和相位，Apex 至少 0.08 s |
-| 设置 | `%LocalAppData%/YimyWalk/settings.json` + `.bak` / `.tmp`。全局设置、单只覆盖和阵容自动保存，只用合法主文件轮换备份。默认角色和阵容共享加载器的角色 ID 规则。会话按步读取不可变 `PetRuntimeSettings`。窗口落脚默认开启，全屏自动收起默认为关 |
-| 场景显隐 | 手动隐藏和前台全屏独立控制同一场景。收起桌宠、食物和脚下菜单，撤下现有气泡。已收起时新建对象也保持隐藏，仿真继续推进 |
-| 外部与图标边界 | 外部反馈默认关闭，读取前台进程 ID，沿用 program_opened 台词组，实际语义是前台切换。食物由程序绘制，气泡和食物整窗输入透明，也从宿主落脚与遮挡集合排除 |
-| 气泡与直接点击 | BubbleRenderer 绘制曲线、饰件和文字，BubbleWindow 按所在屏定位并被动置顶。轻点从 `[clicked]` 随机选句，替换上一条。骨头饼干触发咿米的 `[ate_bone]`，遵守气泡开关。鼠标移动超过系统阈值才向会话提交拖拽，暂停自主活动时仍可直接拖动 |
+| 像素与缓存 | 最终缩放统一走 `PetLimits.EffectiveScale`，单边 ≤1024、总像素 ≤1,048,576；缓存像素 + alpha 预算 64 MiB。`RenderedSurface` 惰性缓存共享 `HBITMAP` 并随释放回收，`PetWindow` 仅坐标变化时走 `LayeredWindowRenderer.Move` 跳过位图重传 |
+| 投放、玩具与饱腹 | 脚下工具栏和首页「更多操作」调用投放食物（每次一份，工作区底部中央，饱腹 30 秒仿真计时）。首页「更多操作」及 `/toy` 可投放程序绘制的弹跳玩具球（`VirtualToySystem` + `ToyWindow`），地面附近桌宠会追逐并拍起。食物专属反应按 `DialogueSet.GetDefined`（`ate_bone`/`ate_cake`/`ate_cookie`）数据驱动，无角色 ID 硬编码 |
+| 行为与社交 | 行走上限统一 2000 px/s；待机默认 5–35 秒，自主行走默认 3–20 秒；跟随食物不受行走时长限制。可选「角色间互动」（`SocialEnabled`，默认关闭）用 1D 空间分桶检测同平面相遇，触发互看打招呼与轻度防重叠 |
+| 动画播放 | `character.json` 支持 `animation.idleFrames` / `walkFrames` / `eatFrames` / `eatFps` / `walkStridePixels`、`rendering.sampling`，以及可选 `actions.png` 扩展动作图集（显式声明单格尺寸、帧序列、fps、循环与锚点，帧索引从 9 起避免与 0–8 冲突）。`TransitionTo` 在状态实际变化时重置时间和相位，Apex 至少 0.08 s |
+| 设置与指令 | `%LocalAppData%/YimyWalk/settings.json` + `.bak` / `.tmp`。支持可选 `clickThroughEnabled`（桌宠完全点击穿透，托盘可随时恢复）与 `socialEnabled`。设置页提供本地内部指令栏（`CommandDispatcher`：`/create`、`/delete-all`、`/clear`、`/pause`、`/resume`、`/feed`、`/toy`、`/clickthrough`、`/social`、`/help`），不调用系统 Shell |
+| 场景显隐 | 手动隐藏和前台全屏独立控制同一场景。收起桌宠、食物、玩具球和脚下菜单，撤下现有气泡。已收起时新建对象也保持隐藏，仿真继续推进 |
+| 角色目录与导入 | 扫描随包 `Characters/` 与可写用户目录 `%LocalAppData%/YimyWalk/Characters`（测试时随注入设置目录隔离）。角色页支持打开目录、导入单张 3×3 PNG 或角色目录（先校验再复制，过滤非安全文件）、静态/发呆/走路/跳跃动作预览与按角色批量移除 |
+| 事件与气泡 | `DialogueEventTracker` 触发本地时段早晚问候（含休眠防补发）、饥饿、久呆与高坠事件，遵守全局/单只气泡开关、冷却与同屏上限。轻点 `[clicked]` 随机选句并替换上一条。外部反馈默认关闭，读取前台进程 ID 沿用 `program_opened` |
 | PNG 与角色 | Core 的 PngImage 只开放受限 PNG，采用 StbImageNext 1.0.0；ImageSharp 已从依赖图移除。三套随包角色仍为 1254×1254 / 单格 418×418，素材未改；cat 只作测试 fixture |
 | 版本与构建 | 构建、publish 与验包脚本从 `Directory.Build.props` 读取默认版本。`.sln` 包含 Core / App / Core.Tests / App.Tests / CharacterValidator 五个项目 |
 | 界面文案 | 用户可见文字集中在 `UI/Pages/*.cs` 与 `UI/TrayIconHost.cs`；枚举转中文经 `UI/UiText.cs`。直接描述功能，统一「桌宠 / 设置 / 默认值 / 缩放 / 倾向」，保留真实错误和全局开关影响。保存失败时任意页底部显示链接，点击进入设置重试，成功后隐藏 |
@@ -42,10 +42,10 @@ M0–M4 仍是完整目标。图标分身、扩展动作图集、完整事件调
 
 | 档位 | 结果 |
 | --- | --- |
-| ① 代码已实现 | 会话命令、运行设置快照、显式状态转换、进食资格、管理页接口、被动窗口，及阵容和长角色名存档修正 |
-| ② 构建通过 | 1.0.1 自包含 Windows x64 便携包、解包与 GitHub 下载校验通过 |
-| ③ Core 测试通过 | Core 198 / App 29 均通过，0 失败、0 跳过 |
-| ④ Windows 桌面已验证 | 1.0.1 单屏 144 DPI 的桌面输入、窗口落脚与 1 / 10 / 50 / 100 只创建清空通过。见 [发布交接](STATUS.md#2026-12-05-v101-正式发布) |
+| ① 代码已实现 | 渲染热路径（缓存 `HBITMAP` + 仅位移 `SetWindowPos`）、角色数据驱动解耦、`RosterPlanner` 与安全恢复、多根角色目录与导入、`actions.png`、事件台词、点击穿透、弹跳玩具球、角色间互动与内部指令 |
+| ② 构建通过 | 解决方案 5 个项目与 4 个桌面验收工具 Release x64 0 警告 0 错误，三套随包角色校验通过（本轮未重建便携发布包） |
+| ③ Core 测试通过 | Core 207 / App 32 均通过，0 失败、0 跳过 |
+| ④ Windows 桌面已验证 | 单屏 2560×1600 144 DPI 下，`ManagerUiSmoke`（像素/全量/五页默认与最小尺寸/双向翻页）、`desktop-smoke -Landing`（落脚与 1/10/50/100 零 GDI 漂移）与 `desktop-input-smoke`（`RESULT PASS`）均通过。见 [2026-12-13 交接](STATUS.md#2026-12-13-渲染热路径优化数据驱动解耦与-m3m4-扩展) |
 
 **Windows 桌面未验证**：至少两块扩展显示器的矩阵、真实负坐标布局、物理拔插、睡眠唤醒、完整 OS DPI 组合和长时间资源趋势。UI 渲染的 96/120/144/192 DPI 像素计算不是操作系统 DPI 切换验收。短测试清空的 GDI 回落不等同于长期无泄漏。
 
