@@ -1,3 +1,19 @@
+# 2026-12-13 渲染热路径优化、数据驱动解耦与 M3/M4 扩展
+
+基线 `ee65bd0`（`v1.0.1`）。本轮完成渲染热路径优化、角色硬编码解耦、`AppHost` 阵容规划抽离、微热路径清理，以及无需新增外部美术素材即可落地的 M3/M4 扩展能力（角色导入与动态预览、事件台词、完全点击穿透、扩展动作图集 `actions.png`、弹跳玩具球、角色间轻度互动、异常退出安全恢复与本地内部指令）。角色原始 `sprite.png` 字节未改。
+
+- ① 代码已实现。
+  - **渲染与热路径优化**：`RenderedSurface` 惰性缓存共享 `HBITMAP` 并在释放时统一回收；`LayeredWindowRenderer` 新增 `PresentCached` 与仅位移的 `Move`（`SetWindowPos` 零位图重传），`PetWindow` 仅坐标变化时跳过位图上传，换帧时先同步 `Location` 保持 WinForms `Bounds` 一致；`AppHost.Tick` 增加无食物/无玩具/无气泡零分配快路径；`VirtualFoodSystem` 复用查表字典；`WindowSurfaceResolver` 遮挡循环只扫更高 ZOrder 并复用 `StringBuilder`；`DialogueScheduler.TryPublish` 统一使用 `double.IsFinite`；移除空文件 `PetState.cs`。
+  - **解耦与阵容规划**：`CharacterFormat` / `CharacterLoader` / `CharacterDefinition` 新增 `animation.eatFrames`、`animation.eatFps` 与可选 `actions.png` 扩展动作图集契约（含路径穿越防护与独立缓存帧索引）；两套咿米的 `character.json` 配置 `eatFrames: [0,1,0,1,2]`、`eatFps: 7.2`；移除 `PetWindow` 与 `AppHost` 中对 `咿米_Yimy`/`咿米_Line` 角色 ID 的硬编码，食物专属反应改由 `DialogueSet.GetDefined` 数据驱动；抽离纯逻辑 `RosterPlanner` 负责启动恢复、缺失角色保全与异常退出安全恢复。
+  - **M3/M4 扩展**：新增多根扫描 `CharacterCatalog.Scan(IReadOnlyList<string>)`、安全角色导入器 `CharacterImporter`（过滤非安全文件，支持单 PNG 与目录导入至可写用户角色目录 `UserCharacterRoot`）、`DialogueEventTracker`（本地时段早晚问候含休眠防补发、饥饿、久呆、高坠）、`PetSocialSystem`（1D 空间分桶互看打招呼与防重叠）、`VirtualToySystem` + 程序绘制 `ToyRenderer`/`ToyWindow`（物理弹跳与桌宠追逐拍球）、`PetSession.RemoveByRole`、`CommandDispatcher`（`/create`、`/delete-all`、`/clear`、`/pause`、`/resume`、`/feed`、`/toy`、`/clickthrough`、`/social`、`/help`）、`SettingsDocument` 可选持久化字段 `ClickThroughEnabled` / `SocialEnabled`、`session.active` 崩溃哨兵，以及托盘点击穿透恢复入口和手账界面更新（角色页动作预览/打开目录/导入/按角色移除、互动页角色间互动开关、设置页点击穿透与快捷指令栏、首页更多操作投放玩具球）。
+- ② 构建通过。解决方案 5 个项目与全部 4 个桌面验收工具（`DesktopSmoke`、`DesktopInputSmoke`、`DesktopDisplaySmoke`、`ManagerUiSmoke`）在 Release x64 下均 0 警告、0 错误通过。三套随包角色（`咿米_Yimy`、`咿米_Line`、`slime`）均通过 `scripts/validate-character.ps1` 校验。本轮未创建新 Release 或便携发布包。
+- ③ Core 测试通过。`scripts/test-yimywalk.ps1` 实跑 Core **207** 项（+9 综合测试方法覆盖全部新模块）、App **32** 项（+3 覆盖 `CachedHBitmap` GDI 零泄漏、崩溃安全恢复、导入/指令/玩具/点击穿透/按角色移除），0 失败、0 跳过。
+- ④ Windows 桌面已验证（单屏 2560×1600、144 DPI）。
+  - `ManagerUiSmoke --preview-pixels`、完整模式与 `--visual-review --output artifacts/maintenance-20261213/ui` 全部通过；五页在默认 `1680×1140` 与最小 `1440×960` 均无裁切、无重叠，双向翻页中点帧差异 `0/21296`。
+  - `scripts/desktop-smoke.ps1 -Landing -Rounds 1 -Role slime` 通过（`WINDOW LANDING TOP=300 PET=300 PASS`、`CLOSE_REFALL_Y=324.9 PASS`；1/10/50/100 创建与清空后 `USER=24`、`GDI=35` 零漂移，`FINAL USER=12 GDI=29`）。
+  - `scripts/desktop-input-smoke.ps1` 首轮捕获到 `PetWindow` 换帧呈现时 `UpdateLayeredWindow` 未同步 WinForms `Bounds` 导致命中坐标偏移 12 px 的问题；修正换帧前同步 `Location` 后复跑返回 `RESULT PASS`，覆盖数据驱动的咿米骨头台词与进食三帧、跨进程穿透与焦点、拖拽/捕获丢失、脚下菜单、全屏收起与托盘生命周期。
+- **Windows 桌面未验证**：双扩展显示器矩阵、真实负坐标布局、物理拔插、系统 DPI 切换、独占全屏、休眠恢复与长时资源趋势；本轮未对新加入的点击穿透与玩具球单独编写真机鼠标回归脚本（已由 Core 与 App 宿主隔离测试覆盖逻辑与样式）。
+
 # 2026-12-05 v1.0.1 正式发布
 
 正式发布 `v1.0.1`，标签指向发布提交 `64992eff62858e442c994e571bba8bc4a6140f71`。GitHub Release ID `469938016`，已核对为 latest，`draft=false`、`prerelease=false`。[GitHub Release](https://github.com/mikufilck/YimyWalk/releases/tag/v1.0.1)

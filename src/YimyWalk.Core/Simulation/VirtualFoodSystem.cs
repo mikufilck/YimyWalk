@@ -32,6 +32,7 @@ public sealed class VirtualFoodSystem
     private const double ClaimedLifetimeSeconds = 60;
     private const double ConsumeLifetimeSeconds = 0.35;
     private readonly List<VirtualFoodTarget> _targets = new();
+    private readonly Dictionary<Guid, PetInstance> _petLookup = new();
 
     public VirtualFoodSystem(int maxTargets = 32)
         => MaxTargets = Math.Clamp(maxTargets, 1, 256);
@@ -73,21 +74,37 @@ public sealed class VirtualFoodSystem
 
     public void Prepare(IReadOnlyCollection<PetInstance> pets, bool defaultWalkEnabled)
     {
-        foreach (var pet in pets) pet.FoodTargetPosition = null;
+        foreach (var pet in pets)
+            if (pet.FoodTargetPosition is not null) pet.FoodTargetPosition = null;
         if (_targets.Count == 0) return;
-        foreach (var target in _targets.Where(target => target.State == VirtualFoodState.Claimed))
+        _petLookup.Clear();
+        foreach (var pet in pets) _petLookup[pet.InstanceId] = pet;
+        foreach (var target in _targets)
         {
-            var pet = pets.FirstOrDefault(pet => pet.InstanceId == target.ClaimantId);
+            if (target.State != VirtualFoodState.Claimed) continue;
+            var pet = target.ClaimantId is { } id && _petLookup.TryGetValue(id, out var found) ? found : null;
             if (pet is not null && pet.FoodTargetPosition is null && pet.CanApproachFood(target.Position, defaultWalkEnabled))
                 pet.FoodTargetPosition = target.Position;
             else Release(target, pet);
         }
-        foreach (var target in _targets.Where(target => target.State == VirtualFoodState.Available))
+        foreach (var target in _targets)
         {
-            var nearest = pets.Where(pet => pet.FoodTargetPosition is null && pet.CanApproachFood(target.Position, defaultWalkEnabled))
-                .MinBy(pet => Vector2.DistanceSquared(pet.FootPosition, target.Position));
+            if (target.State != VirtualFoodState.Available) continue;
+            PetInstance? nearest = null;
+            var bestDistance = float.PositiveInfinity;
+            foreach (var pet in pets)
+            {
+                if (pet.FoodTargetPosition is not null || !pet.CanApproachFood(target.Position, defaultWalkEnabled)) continue;
+                var distance = Vector2.DistanceSquared(pet.FootPosition, target.Position);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    nearest = pet;
+                }
+            }
             if (nearest is not null) Claim(nearest, target);
         }
+        _petLookup.Clear();
     }
 
     private static void Release(VirtualFoodTarget target, PetInstance? pet)
@@ -103,7 +120,9 @@ public sealed class VirtualFoodSystem
         ArgumentNullException.ThrowIfNull(pets);
         var delta = double.IsFinite(deltaSeconds) ? Math.Clamp(deltaSeconds, 0, PetEngine.MaxDeltaSeconds) : 0;
         if (delta <= 0 || _targets.Count == 0) return;
-        var byId = pets.ToDictionary(pet => pet.InstanceId);
+        _petLookup.Clear();
+        foreach (var pet in pets) _petLookup[pet.InstanceId] = pet;
+        var byId = _petLookup;
         foreach (var target in _targets.ToArray())
         {
             target.AgeSeconds += delta;
@@ -143,6 +162,7 @@ public sealed class VirtualFoodSystem
                 FoodConsumed?.Invoke(pet, target);
             }
         }
+        _petLookup.Clear();
     }
 
     public void Clear() => _targets.Clear();

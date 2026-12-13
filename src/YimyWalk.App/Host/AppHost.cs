@@ -13,7 +13,7 @@ using System.Numerics;
 
 namespace YimyWalk.App.Host;
 
-internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands, ISettingsCommands, IAppQueries
+internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands, ISettingsCommands, IAppQueries, ICommandTarget
 {
     private readonly DesktopWorldSurface _surface;
     private readonly IMonotonicClock _clock;
@@ -29,14 +29,21 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
     private readonly ManagerForm _manager;
     private readonly TrayIconHost _tray;
     private readonly DialogueScheduler _dialogue = new();
+    private readonly DialogueEventTracker _eventTracker = new();
+    private readonly PetSocialSystem _social = new();
+    private readonly List<DialogueEventSignal> _eventSignals = new();
+    private readonly List<SocialEncounter> _socialEncounters = new();
     private readonly IRandomSource _speechRandom = new SystemRandomSource();
     private PetContextMenu? _petMenu;
     private readonly Dictionary<Guid, BubbleWindow> _bubbleWindows = new();
     private readonly VirtualFoodSystem _virtualFood;
     private readonly Dictionary<Guid, FoodWindow> _foodWindows = new();
+    private readonly VirtualToySystem _virtualToys = new();
+    private readonly Dictionary<Guid, ToyWindow> _toyWindows = new();
     private FoodKind _nextFoodKind;
     private readonly HashSet<string> _registeredDefinitionIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly bool _restoreStartupPets;
+    private bool _sentinelWritten;
     private SettingsDocument _settings = SettingsDocument.Defaults;
     private SettingsLoadResult _settingsLoad = new(SettingsDocument.Defaults, UsedDefaults: true, UsedBackup: false, null);
     private bool _disposed;
@@ -105,6 +112,8 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
     public CharacterCatalog Catalog => _catalog;
     internal FrameSurfaceCache SurfaceCache => _surfaceCache;
     public string CharacterRoot { get; private set; } = string.Empty;
+    public string UserCharacterRoot => Path.Combine(_settingsStore.RootDirectory, "Characters");
+    private string SentinelPath => Path.Combine(_settingsStore.RootDirectory, "session.active");
     internal string? CharacterRootOverride { get; set; }
     public BatchCreationQueue Batch => _batch;
     public SettingsDocument Settings => _settings;
@@ -236,6 +245,30 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
             SaveSettings();
         }
     }
+    public bool ClickThroughEnabled
+    {
+        get => _settings.ClickThroughEnabled;
+        set
+        {
+            if (_settings.ClickThroughEnabled == value) return;
+            _settings = _settings with { ClickThroughEnabled = value };
+            if (value) _petMenu?.Close();
+            foreach (var window in _windows.Windows) window.ClickThroughEnabled = value;
+            _tray.SyncState();
+            SaveSettings();
+        }
+    }
+    public bool SocialEnabled
+    {
+        get => _settings.SocialEnabled;
+        set
+        {
+            if (_settings.SocialEnabled == value) return;
+            _settings = _settings with { SocialEnabled = value };
+            if (!value) _social.Clear();
+            SaveSettings();
+        }
+    }
     public bool HungerEnabled
     {
         get => _session.Settings.HungerEnabled;
@@ -251,6 +284,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
     public long SurfaceBudgetBytes => _surfaceCache.BudgetBytes;
     public int DialogueBubbleCount => _dialogue.Active.Count;
     public int VirtualFoodCount => _virtualFood.Targets.Count;
+    public int VirtualToyCount => _virtualToys.Targets.Count;
     public bool DialogueEnabled
     {
         get => _settings.DialogueEnabled;
@@ -309,7 +343,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         if (string.IsNullOrWhiteSpace(root)) root = Path.Combine(AppContext.BaseDirectory, "Characters");
         if (!Directory.Exists(root)) root = Path.Combine(Environment.CurrentDirectory, "Characters");
         CharacterRoot = root;
-        var definitions = _catalog.Scan(root);
+        var definitions = _catalog.Scan(GetCharacterRoots());
         var startupDiagnostic = StartupDiagnostics.ValidateCharacters(
             root,
             definitions,
@@ -318,6 +352,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
             throw new StartupFailureException(startupDiagnostic);
         ApplyDefinitions(definitions);
         EnsureSelectedRole();
+        _tray.SyncState();
         if (HideInFullscreen) PollForegroundApplication();
         RestoreStartupPets();
         _timer.Start();
@@ -336,13 +371,31 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         if (string.IsNullOrWhiteSpace(CharacterRoot))
             throw new InvalidOperationException("The host has not been started.");
 
-        var definitions = _catalog.Scan(CharacterRoot);
+        var definitions = _catalog.Scan(GetCharacterRoots());
         ApplyDefinitions(definitions);
         EnsureSelectedRole();
         _manager.RefreshCharacters();
         _manager.SetReloadStatus(definitions.Count, _catalog.LastFailures.Count);
         return _catalog.LastFailures;
     }
+
+    public CharacterImportResult ImportCharacterFile(string pngPath)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var result = CharacterImporter.ImportSpriteFile(pngPath, UserCharacterRoot);
+        if (result.Succeeded) ReloadCharacters();
+        return result;
+    }
+
+    public CharacterImportResult ImportCharacterDirectory(string directory)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var result = CharacterImporter.ImportDirectory(directory, UserCharacterRoot);
+        if (result.Succeeded) ReloadCharacters();
+        return result;
+    }
+
+    private IReadOnlyList<string> GetCharacterRoots() => new[] { CharacterRoot, UserCharacterRoot };
 
     public void CreateMany(string id, int count)
     {
@@ -357,6 +410,9 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         _batch.Cancel();
         _session.Clear();
         ClearVirtualFood();
+        ClearVirtualToys();
+        _eventTracker.Clear();
+        _social.Clear();
         ScheduleRosterSave();
     }
 
@@ -366,13 +422,32 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
     public bool RemovePet(Guid instanceId)
         => _session.Remove(instanceId);
 
+    public int RemovePetsByRole(string roleId)
+        => _session.RemoveByRole(roleId);
+
+    public CommandResult ExecuteCommand(string command)
+        => CommandDispatcher.Execute(command, this);
+
+    bool ICommandTarget.HasRole(string roleId) => _catalog.TryGet(roleId, out _);
+    int ICommandTarget.RemoveByRole(string roleId) => RemovePetsByRole(roleId);
+    void ICommandTarget.SetClickThrough(bool enabled) => ClickThroughEnabled = enabled;
+    void ICommandTarget.SetSocialEnabled(bool enabled) => SocialEnabled = enabled;
+
     private void OnFoodConsumed(PetInstance pet, VirtualFoodTarget target)
     {
         try
         {
-            var hasBoneLine = _foodWindows.TryGetValue(target.Id, out var food) && food.Kind == FoodKind.BoneBiscuit
-                && pet.Definition.Id is "咿米_Yimy" or "咿米_Line";
-            PublishDialogue(pet, hasBoneLine ? "ate_bone" : "ate", immediateReaction: hasBoneLine);
+            var reactionGroup = _foodWindows.TryGetValue(target.Id, out var food)
+                ? food.Kind switch
+                {
+                    FoodKind.BoneBiscuit => "ate_bone",
+                    FoodKind.StrawberryCake => "ate_cake",
+                    FoodKind.PawCookie => "ate_cookie",
+                    _ => null
+                }
+                : null;
+            var hasSpecificLine = reactionGroup is not null && pet.Definition.Dialogue.GetDefined(reactionGroup).Count > 0;
+            PublishDialogue(pet, hasSpecificLine ? reactionGroup! : "ate", immediateReaction: hasSpecificLine);
         }
         catch (Exception error) when (error is not OutOfMemoryException) { ReportRuntimeFailure("FOOD_DIALOGUE", error); }
     }
@@ -419,6 +494,13 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         _foodWindows.Clear();
     }
 
+    private void ClearVirtualToys()
+    {
+        _virtualToys.Clear();
+        foreach (var toyWindow in _toyWindows.Values) toyWindow.Dispose();
+        _toyWindows.Clear();
+    }
+
     public void SpawnVirtualFood()
     {
         if (_virtualFood.Targets.Count >= _virtualFood.MaxTargets)
@@ -429,6 +511,25 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         var area = _surface.SpawnArea;
         var target = _virtualFood.Spawn(new Vector2(area.Left + area.Width * 0.5f, area.Bottom));
         PresentFoodSafely(target.Id, () => CreateFoodWindow(target.Id, FoodGround(target)));
+    }
+
+    public void SpawnVirtualToy()
+    {
+        if (_virtualToys.Targets.Count >= _virtualToys.MaxTargets)
+        {
+            RuntimeDiagnostic = "玩具球已达上限，请稍后再试。";
+            return;
+        }
+        var area = _surface.SpawnArea;
+        var vx = (float)(_speechRandom.NextDouble() * 240.0 - 120.0);
+        var spawn = new Vector2(area.Left + area.Width * 0.5f, area.Top + MathF.Min(160f, area.Height * 0.25f));
+        var toy = _virtualToys.Spawn(spawn, new Vector2(vx, 0f));
+        PresentToySafely(toy.Id, () =>
+        {
+            var window = new ToyWindow(ToyCenter(toy));
+            _toyWindows.Add(toy.Id, window);
+            window.SetSceneVisible(SceneVisible);
+        });
     }
 
     public void QueueCreate(string id, int count)
@@ -490,6 +591,8 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
             RenderSafely(window, () => window.SetVisibleWithoutActivation(SceneVisible));
         foreach (var (id, window) in _foodWindows.ToArray())
             PresentFoodSafely(id, () => window.SetSceneVisible(SceneVisible));
+        foreach (var (id, window) in _toyWindows.ToArray())
+            PresentToySafely(id, () => window.SetSceneVisible(SceneVisible));
     }
 
     public void ExitApplication()
@@ -526,36 +629,109 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
             PollForegroundApplication();
         }
         _session.Tick(delta);
+        if (!_session.IsPaused)
+        {
+            var pets = _session.Instances;
+            if (_virtualToys.Targets.Count > 0)
+                _virtualToys.Tick(pets, _surface, _speechRandom, delta, _session.Settings.DefaultWalkEnabled);
+            if (_settings.SocialEnabled && pets.Count >= 2)
+            {
+                _socialEncounters.Clear();
+                _social.Tick(pets, _dialogueClock, enabled: true, _socialEncounters);
+                foreach (var encounter in _socialEncounters)
+                    PublishDialogue(encounter.First, "social");
+            }
+            if (pets.Count > 0 && SceneVisible && DialogueEnabled)
+            {
+                _eventSignals.Clear();
+                _eventTracker.Sample(pets, _eventSignals);
+                foreach (var signal in _eventSignals)
+                    if (FindPet(signal.PetId) is { } speaker)
+                        PublishDialogue(speaker, signal.Group);
+            }
+        }
         foreach (var window in _windows.Windows)
             RenderSafely(window, window.RefreshFrame);
-        var activeFoodIds = _virtualFood.Targets.Select(target => target.Id).ToHashSet();
-        foreach (var stale in _foodWindows.Keys.Where(id => !activeFoodIds.Contains(id)).ToArray())
+
+        if (_virtualFood.Targets.Count > 0 || _foodWindows.Count > 0)
         {
-            _foodWindows[stale].Dispose();
-            _foodWindows.Remove(stale);
-        }
-        foreach (var target in _virtualFood.Targets.ToArray())
-        {
-            PresentFoodSafely(target.Id, () =>
+            if (_foodWindows.Count > 0)
             {
-                var ground = FoodGround(target);
-                if (!_foodWindows.TryGetValue(target.Id, out var foodWindow))
-                    foodWindow = CreateFoodWindow(target.Id, ground);
-                Point? mouth = target.State == VirtualFoodState.Consumed && target.ClaimantId is { } owner
-                    && _windows.TryGet(owner, out var petWindow) ? petWindow?.FoodMouth : null;
-                foodWindow.UpdateTarget(ground, target.VisibleScale, mouth);
-                foodWindow.SetSceneVisible(SceneVisible);
-            });
+                foreach (var stale in _foodWindows.Keys.ToArray())
+                    if (!_virtualFood.Targets.Any(target => target.Id == stale))
+                    {
+                        _foodWindows[stale].Dispose();
+                        _foodWindows.Remove(stale);
+                    }
+            }
+            foreach (var target in _virtualFood.Targets.ToArray())
+            {
+                PresentFoodSafely(target.Id, () =>
+                {
+                    var ground = FoodGround(target);
+                    if (!_foodWindows.TryGetValue(target.Id, out var foodWindow))
+                        foodWindow = CreateFoodWindow(target.Id, ground);
+                    Point? mouth = target.State == VirtualFoodState.Consumed && target.ClaimantId is { } owner
+                        && _windows.TryGet(owner, out var petWindow) ? petWindow?.FoodMouth : null;
+                    foodWindow.UpdateTarget(ground, target.VisibleScale, mouth);
+                    foodWindow.SetSceneVisible(SceneVisible);
+                });
+            }
         }
+
+        if (_virtualToys.Targets.Count > 0 || _toyWindows.Count > 0)
+        {
+            if (_toyWindows.Count > 0)
+            {
+                foreach (var stale in _toyWindows.Keys.ToArray())
+                    if (!_virtualToys.Targets.Any(target => target.Id == stale))
+                    {
+                        _toyWindows[stale].Dispose();
+                        _toyWindows.Remove(stale);
+                    }
+            }
+            foreach (var toy in _virtualToys.Targets.ToArray())
+            {
+                PresentToySafely(toy.Id, () =>
+                {
+                    var center = ToyCenter(toy);
+                    if (!_toyWindows.TryGetValue(toy.Id, out var toyWindow))
+                    {
+                        toyWindow = new ToyWindow(center);
+                        _toyWindows.Add(toy.Id, toyWindow);
+                    }
+                    toyWindow.UpdateTarget(center, toy.RotationRadians);
+                    toyWindow.SetSceneVisible(SceneVisible);
+                });
+            }
+        }
+
         _dialogueClock += delta;
-        _dialogue.Advance(_dialogueClock);
-        PruneBubbleWindows();
+        if (_dialogue.Active.Count > 0 || _bubbleWindows.Count > 0)
+        {
+            _dialogue.Advance(_dialogueClock);
+            PruneBubbleWindows();
+            foreach (var bubble in _dialogue.Active.ToArray())
+                if (_bubbleWindows.TryGetValue(bubble.Id, out var bubbleWindow)
+                    && _windows.TryGet(bubble.PetId, out var petWindow) && petWindow is not null)
+                    PresentBubbleSafely(bubble.Id, () => bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi));
+        }
         _petMenu?.FollowTarget();
-        foreach (var bubble in _dialogue.Active.ToArray())
-            if (_bubbleWindows.TryGetValue(bubble.Id, out var bubbleWindow)
-                && _windows.TryGet(bubble.PetId, out var petWindow) && petWindow is not null)
-                PresentBubbleSafely(bubble.Id, () => bubbleWindow.MoveAbove(petWindow.Bounds, petWindow.DeviceDpi));
     }
+
+    private void PresentToySafely(Guid id, Action present)
+    {
+        try { present(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _virtualToys.Cancel(id);
+            if (_toyWindows.Remove(id, out var window)) window.Dispose();
+            ReportRuntimeFailure("TOY_WINDOW", error);
+        }
+    }
+
+    private static Point ToyCenter(VirtualToyTarget target) =>
+        new((int)Math.Round(target.Position.X), (int)Math.Round(target.Position.Y));
 
     private void PresentFoodSafely(Guid id, Action present)
     {
@@ -597,7 +773,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
 
     private void OnInstanceAdded(PetInstance instance)
     {
-        var window = new PetWindow(instance, _session, _surfaceCache, _settings.Scale, _clock);
+        var window = new PetWindow(instance, _session, _surfaceCache, _settings.Scale, _clock, _settings.ClickThroughEnabled);
         window.Interaction += group => PublishDialogue(instance, group);
         window.ContextRequested += () => (_petMenu ??= new PetContextMenu(this)).ToggleFor(window);
         _windows.Add(window, SceneVisible);
@@ -617,6 +793,8 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         _petMenu?.CloseFor(instance.InstanceId);
         _windows.Remove(instance.InstanceId);
         _dialogue.RemovePet(instance.InstanceId);
+        _eventTracker.RemovePet(instance.InstanceId);
+        _social.RemovePet(instance.InstanceId);
         PruneBubbleWindows();
         _batch.NotifyRemoved();
         ScheduleRosterSave();
@@ -685,6 +863,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         if (_petMenu is { IsHandleCreated: true } menu && menu.Handle == handle) return true;
         if (_bubbleWindows.Values.Any(window => window.IsHandleCreated && window.Handle == handle)) return true;
         if (_foodWindows.Values.Any(window => window.IsHandleCreated && window.Handle == handle)) return true;
+        if (_toyWindows.Values.Any(window => window.IsHandleCreated && window.Handle == handle)) return true;
         return _windows.Windows.Any(window => window.IsHandleCreated && window.Handle == handle);
     }
 
@@ -717,29 +896,27 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
     private void RestoreStartupPets()
     {
         if (!_restoreStartupPets) return;
-        if (_settings.PetRoster is { } roster)
+        var uncleanShutdown = File.Exists(SentinelPath);
+        WriteSessionSentinel();
+        var plan = RosterPlanner.PlanStartup(_settings.PetRoster, id => _catalog.TryGet(id, out _), uncleanShutdown);
+        if (plan.PreservedUnavailable.Count > 0) _unavailableRoster.AddRange(plan.PreservedUnavailable);
+        if (plan.Diagnostic is not null) RuntimeDiagnostic = plan.Diagnostic;
+
+        if (plan.ToRestore.Count > 0)
         {
-            if (roster.Count == 0) return;
-            var available = roster.Where(entry => _catalog.TryGet(entry.RoleId, out _)).ToArray();
-            _unavailableRoster.AddRange(roster.Where(entry => !_catalog.TryGet(entry.RoleId, out _)));
-            if (_unavailableRoster.Count > 0) RuntimeDiagnostic = "部分角色找不到，已保留在阵容记录中。";
-            if (available.Length > 0)
+            _restoringRoster = true;
+            var index = 0;
+            _batch.Enqueue(() =>
             {
-                _restoringRoster = true;
-                var index = 0;
-                _batch.Enqueue(() =>
-                {
-                    var offset = index++;
-                    return _session.Restore(available[offset], offset);
-                }, available.Length);
-                return;
-            }
+                var offset = index++;
+                return _session.Restore(plan.ToRestore[offset], offset);
+            }, plan.ToRestore.Count);
+            return;
         }
-        if (!_catalog.TryGet(_settings.SelectedRoleId, out _)) return;
+        if (!plan.CreateDefaultPet || !_catalog.TryGet(_settings.SelectedRoleId, out _)) return;
         try
         {
-            var temporary = _unavailableRoster.Count > 0;
-            if (!temporary) _session.Create(_settings.SelectedRoleId);
+            if (!plan.IsTemporaryDefaultPet) _session.Create(_settings.SelectedRoleId);
             else
             {
                 _restoringRoster = true;
@@ -750,6 +927,31 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException)
         {
             ReportRuntimeFailure("STARTUP_PET_FAILED", error);
+        }
+    }
+
+    private void WriteSessionSentinel()
+    {
+        try
+        {
+            Directory.CreateDirectory(_settingsStore.RootDirectory);
+            File.WriteAllText(SentinelPath, Environment.ProcessId.ToString());
+            _sentinelWritten = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Record("SENTINEL_WRITE_FAILED", error);
+        }
+    }
+
+    private void ClearSessionSentinel()
+    {
+        if (!_sentinelWritten) return;
+        _sentinelWritten = false;
+        try { if (File.Exists(SentinelPath)) File.Delete(SentinelPath); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Record("SENTINEL_CLEAR_FAILED", error);
         }
     }
 
@@ -795,8 +997,7 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
         var settings = captureRoster
             ? _settings with
             {
-                PetRoster = _session.Instances.Where(pet => pet.InstanceId != _temporaryStartupPet)
-                    .Select(PetRosterEntry.Capture).Concat(_unavailableRoster).ToArray()
+                PetRoster = RosterPlanner.BuildSavedRoster(_session.Instances, _temporaryStartupPet, _unavailableRoster)
             }
             : _settings;
         try { _settingsStore.Save(settings); }
@@ -851,6 +1052,10 @@ internal sealed class AppHost : ApplicationContext, IPetCommands, ISceneCommands
             _virtualFood.FoodConsumed -= OnFoodConsumed;
             ClearDialogues();
             ClearVirtualFood();
+            ClearVirtualToys();
+            _eventTracker.Clear();
+            _social.Clear();
+            ClearSessionSentinel();
             _petMenu?.Dispose();
             _petMenu = null;
             _tray.Dispose();

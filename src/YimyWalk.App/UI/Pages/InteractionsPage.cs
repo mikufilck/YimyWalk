@@ -9,6 +9,7 @@ internal sealed class InteractionsPage : ManagerPage
     private readonly AntdUI.Switch _dialogueGate = UiTheme.CreateSwitch();
     private readonly AntdUI.Switch _hunger = UiTheme.CreateSwitch();
     private readonly AntdUI.Switch _external = UiTheme.CreateSwitch();
+    private readonly AntdUI.Switch _social = UiTheme.CreateSwitch();
     private readonly AntdUI.InputNumber _activity = UiTheme.CreateInputNumber(0.1m, 4m, 0.1m, 1, 120);
     private readonly AntdUI.InputNumber _jumpDesire = UiTheme.CreateInputNumber(0m, 100m, 1m, 0, 120);
     private readonly AntdUI.InputNumber _climbDesire = UiTheme.CreateInputNumber(0m, 100m, 1m, 0, 120);
@@ -31,6 +32,7 @@ internal sealed class InteractionsPage : ManagerPage
         toggles.Add("应用切换反馈", "切换前台应用时触发台词，默认关闭。", _external);
         // Keep the total gate after the four defaults in the keyboard order.
         toggles.Add("自动气泡总开关", "关闭后，所有桌宠都不显示自动气泡。", _dialogueGate);
+        toggles.Add("角色间互动", "桌宠相遇时互看并打招呼，可随时关闭。", _social);
         var everydayNote = new JournalNote(toggles, Color.FromArgb(255, 244, 224), Color.FromArgb(242, 195, 143), -7, JournalAccent.Envelope)
         {
             Margin = new Padding(0, 0, 10, 0)
@@ -51,6 +53,7 @@ internal sealed class InteractionsPage : ManagerPage
         _dialogueGate.CheckedChanged += (_, _) => { if (!_syncing) _settings.DialogueEnabled = _dialogueGate.Checked; };
         _hunger.CheckedChanged += (_, _) => { if (!_syncing) _settings.HungerEnabled = _hunger.Checked; };
         _external.CheckedChanged += (_, _) => { if (!_syncing) _settings.ExternalEventsEnabled = _external.Checked; };
+        _social.CheckedChanged += (_, _) => { if (!_syncing) _settings.SocialEnabled = _social.Checked; };
         _activity.ValueChanged += (_, _) => { if (!_syncing) _settings.ActivityRate = (float)_activity.Value; };
         _jumpDesire.ValueChanged += (_, _) => { if (!_syncing) _settings.JumpDesire = (float)_jumpDesire.Value / 100f; };
         _climbDesire.ValueChanged += (_, _) => { if (!_syncing) _settings.ClimbDesire = (float)_climbDesire.Value / 100f; };
@@ -64,6 +67,7 @@ internal sealed class InteractionsPage : ManagerPage
         {
             _walk.Checked = _settings.DefaultWalkEnabled; _defaultDialogue.Checked = _settings.DefaultDialogueEnabled;
             _dialogueGate.Checked = _settings.DialogueEnabled; _hunger.Checked = _settings.HungerEnabled; _external.Checked = _settings.ExternalEventsEnabled;
+            _social.Checked = _settings.SocialEnabled;
             _activity.Value = (decimal)_settings.ActivityRate; _jumpDesire.Value = (decimal)(_settings.JumpDesire * 100f);
             _climbDesire.Value = (decimal)(_settings.ClimbDesire * 100f); _windowJumpDesire.Value = (decimal)(_settings.WindowJumpDesire * 100f);
         }

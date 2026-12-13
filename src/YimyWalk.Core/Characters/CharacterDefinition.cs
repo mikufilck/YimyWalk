@@ -15,7 +15,18 @@ public sealed class CharacterDefinition : IDisposable
     public required float Scale { get; init; }
     public required Anchor Anchor { get; init; }
     private IReadOnlyList<CharacterFrame> _frames = Array.Empty<CharacterFrame>();
+    private IReadOnlyDictionary<string, CharacterActionClip> _actions = EmptyActions;
+    private static readonly IReadOnlyDictionary<string, CharacterActionClip> EmptyActions =
+        new Dictionary<string, CharacterActionClip>(StringComparer.OrdinalIgnoreCase);
+
     public required IReadOnlyList<CharacterFrame> Frames { get => _frames; init => _frames = Array.AsReadOnly(value.ToArray()); }
+    public IReadOnlyDictionary<string, CharacterActionClip> Actions
+    {
+        get => _actions;
+        init => _actions = value is null || value.Count == 0
+            ? EmptyActions
+            : new Dictionary<string, CharacterActionClip>(value, StringComparer.OrdinalIgnoreCase);
+    }
     public required CharacterMovement Movement { get; init; }
     public required CharacterDefaults Defaults { get; init; }
     public required DialogueSet Dialogue { get; init; }
@@ -35,6 +46,33 @@ public sealed class CharacterDefinition : IDisposable
         return kind == FrameKind.WalkLeft ? Frames[index] with { Kind = kind, Mirrored = true } : Frames[index];
     }
 
+    public CharacterFrame? SelectActionFrame(string actionName, float elapsedSeconds = 0, bool mirrored = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (string.IsNullOrWhiteSpace(actionName) || !_actions.TryGetValue(actionName, out var clip) || clip.Frames.Count == 0)
+            return null;
+        var seconds = float.IsFinite(elapsedSeconds) ? Math.Max(0, elapsedSeconds) : 0;
+        var raw = (int)((double)seconds * clip.Fps);
+        var index = clip.Loop ? raw % clip.Frames.Count : Math.Min(clip.Frames.Count - 1, raw);
+        var frame = clip.Frames[index];
+        return mirrored ? frame with { Mirrored = true } : frame;
+    }
+
+    public CharacterFrame SelectEatFrame(float stateSeconds = 0, bool mirrored = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (SelectActionFrame("eat", stateSeconds, mirrored) is { } actionFrame)
+            return actionFrame;
+        if (Animation.EatFrames is { Count: > 0 } sequence)
+        {
+            var seconds = float.IsFinite(stateSeconds) ? Math.Max(0, stateSeconds) : 0;
+            var offset = Math.Min(sequence.Count - 1, (int)((double)seconds * Animation.EatFps));
+            var frame = Frames[sequence[offset]];
+            return mirrored ? frame with { Mirrored = true } : frame;
+        }
+        return SelectFrame(FrameKind.Idle, stateSeconds);
+    }
+
     /// <summary>
     /// Character frames are managed-memory snapshots. The method is idempotent
     /// so a catalog and its renderer leases can safely converge on disposal.
@@ -43,5 +81,6 @@ public sealed class CharacterDefinition : IDisposable
     {
         Interlocked.Exchange(ref _disposed, 1);
         _frames = Array.Empty<CharacterFrame>();
+        _actions = EmptyActions;
     }
 }

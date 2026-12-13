@@ -5,7 +5,9 @@
     "idleFps": 1,
     "idleFrames": [0, 1, 2],
     "walkFrames": [3, 4, 5, 4],
-    "walkStridePixels": 100
+    "walkStridePixels": 100,
+    "eatFrames": [0, 1, 0, 1, 2],
+    "eatFps": 7.2
   },
   "rendering": { "sampling": "smooth" }
 }

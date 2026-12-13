@@ -34,7 +34,7 @@ public sealed class DialogueScheduler
     public DialoguePublishResult TryPublish(PetInstance pet, string group, double nowSeconds)
     {
         ArgumentNullException.ThrowIfNull(pet);
-        if (!float.IsFinite((float)nowSeconds) || nowSeconds < 0 || _active.Count >= _maxVisible)
+        if (!double.IsFinite(nowSeconds) || nowSeconds < 0 || _active.Count >= _maxVisible)
             return DialoguePublishResult.Rejected;
         if (string.IsNullOrWhiteSpace(group)) group = "idle";
         if (_lastPublished.TryGetValue(pet.InstanceId, out var last)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using YimyWalk.App.Rendering;
 using YimyWalk.App.UI.Controls;
 
@@ -10,8 +11,13 @@ internal sealed class CharactersPage : ManagerPage
     private readonly Label _roleId = UiTheme.CreateMutedLabel();
     private readonly Label _reloadStatus = UiTheme.CreateMutedLabel();
     private readonly CharacterFramePreview _preview;
+    private readonly AntdUI.Select _previewMode = UiTheme.CreateSelect(154);
     private readonly AntdUI.Button _refresh = UiTheme.CreateButton("刷新角色", icon: "refresh");
     private readonly AntdUI.Button _setDefault = UiTheme.CreateButton("设为默认角色", primary: true);
+    private readonly AntdUI.Button _openFolder = UiTheme.CreateButton("打开角色目录");
+    private readonly AntdUI.Button _importPng = UiTheme.CreateButton("导入 PNG");
+    private readonly AntdUI.Button _importFolder = UiTheme.CreateButton("导入目录");
+    private readonly AntdUI.Button _removeRolePets = UiTheme.CreateButton("移除此角色桌宠", danger: true);
     private bool _synchronizing;
 
     private readonly IPetCommands _pets;
@@ -51,7 +57,30 @@ internal sealed class CharactersPage : ManagerPage
             RefreshCharacters();
             ShowSelectedRole();
         };
-        actions.Controls.Add(_setDefault);
+        _previewMode.AccessibleName = "动作预览";
+        _previewMode.Items.AddRange(new object[]
+        {
+            new PreviewChoice(PreviewActionMode.StaticIdle, "原帧静止"),
+            new PreviewChoice(PreviewActionMode.IdleLoop, "发呆动画"),
+            new PreviewChoice(PreviewActionMode.WalkLoop, "走路动画"),
+            new PreviewChoice(PreviewActionMode.JumpLoop, "跳跃动画")
+        });
+        _previewMode.SelectedIndex = 0;
+        _previewMode.SelectedIndexChanged += (_, _) =>
+        {
+            if (_previewMode.SelectedValue is PreviewChoice choice)
+                _preview.SetActionMode(choice.Mode);
+        };
+        _openFolder.Click += (_, _) => OpenUserCharacterFolder();
+        _importPng.Click += (_, _) => ImportSpritePng();
+        _importFolder.Click += (_, _) => ImportCharacterFolder();
+        _removeRolePets.Click += (_, _) =>
+        {
+            if (_characters.SelectedItems.Count == 0 || _characters.SelectedItems[0].Tag is not RoleChoice role) return;
+            var removed = _pets.RemovePetsByRole(role.Id);
+            _reloadStatus.Text = removed > 0 ? $"已移除 {removed} 只 {role.DisplayName}。" : $"桌面上没有 {role.DisplayName}。";
+        };
+        actions.Controls.AddRange(new Control[] { _setDefault, _previewMode, _openFolder, _importPng, _importFolder, _removeRolePets });
         var previewRow = new AlbumPhoto();
         previewRow.Controls.Add(_preview);
         _roleName.Font = UiTheme.TitleFont;
@@ -183,6 +212,7 @@ internal sealed class CharactersPage : ManagerPage
             _roleName.Text = "没有可用角色";
             _roleId.Text = string.Empty;
             _setDefault.Enabled = false;
+            _removeRolePets.Enabled = false;
             _preview.ShowIdleFrame(null);
             return;
         }
@@ -192,7 +222,50 @@ internal sealed class CharactersPage : ManagerPage
         var isDefault = definition.Id.Equals(_queries.SelectedRoleId, StringComparison.OrdinalIgnoreCase);
         _setDefault.Text = isDefault ? "当前默认" : "设为默认角色";
         _setDefault.Enabled = !isDefault;
+        _removeRolePets.Enabled = true;
         _preview.ShowIdleFrame(definition);
+    }
+
+    private void OpenUserCharacterFolder()
+    {
+        try
+        {
+            var dir = _queries.UserCharacterRoot;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+            _reloadStatus.Text = "已打开用户角色目录。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            _reloadStatus.Text = $"无法打开目录：{ex.Message}";
+        }
+    }
+
+    private void ImportSpritePng()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "选择 3×3 透明 PNG 精灵图",
+            Filter = "透明 PNG 图片 (*.png)|*.png",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var result = _pets.ImportCharacterFile(dialog.FileName);
+        _reloadStatus.Text = result.Succeeded ? $"已导入角色 {result.RoleId}。" : $"导入失败：{result.Error}";
+        if (result.Succeeded) RefreshCharacters();
+    }
+
+    private void ImportCharacterFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "选择包含 sprite.png 的角色目录",
+            UseDescriptionForTitle = true
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var result = _pets.ImportCharacterDirectory(dialog.SelectedPath);
+        _reloadStatus.Text = result.Succeeded ? $"已导入角色 {result.RoleId}。" : $"导入失败：{result.Error}";
+        if (result.Succeeded) RefreshCharacters();
     }
 
     private bool NeedsCharacterRefresh()
@@ -205,4 +278,5 @@ internal sealed class CharactersPage : ManagerPage
     }
 
     private sealed record RoleChoice(string Id, string DisplayName);
+    private sealed record PreviewChoice(PreviewActionMode Mode, string Label) { public override string ToString() => Label; }
 }

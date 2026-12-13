@@ -30,6 +30,7 @@ Characters/<id>/
   sprite.png
   character.json   # 可选
   dialogue.txt     # 可选
+  actions.png      # 可选（须在 character.json 的 actions 字段中显式声明）
 ```
 
 缺少 `character.json` 或 `dialogue.txt` 时使用 Core 内置默认值，因此只有 `sprite.png` 的目录可以直接运行。当前支持的配置字段如下（速度和重力单位是像素/秒及像素/秒²）：
@@ -87,8 +88,30 @@ Characters/<id>/
 | --- | --- | --- | --- |
 | `animation.idleFrames` | 1–64 个整数，每项 0–2 | `[0,1,2]` | 发呆序列，按 `idleFps` 循环 |
 | `animation.walkFrames` | 1–64 个整数，每项 3–5 | `[3,4,5]` | 行走序列，按 `walkFps` 循环；朝左仍由程序镜像 |
+| `animation.eatFrames` | 1–64 个整数，每项 0–8 | `null` | 可选进食帧序列，按 `eatFps` 顺序播放并在末帧保持 |
+| `animation.eatFps` | 有限正数，≤ 60 | `7.2` | `eatFrames` 的播放帧率 |
 | `animation.walkStridePixels` | 有限正数，≤ 8192 | `null` | 一个完整 `walkFrames` 循环对应的原图像素位移。设置后行走动画按**实际位移**推进而不是按时间；跨屏 wrap 只按实际位移计 |
 | `rendering.sampling` | `nearest` / `smooth` | `nearest` | `smooth` 使用双三次缩放，适合手绘或抗锯齿素材；`nearest` 保留像素画锐利边缘 |
+
+### 可选扩展动作图集（`actions.png`）
+
+当角色需要独立于 3×3 的专属动作（如 `eat`、`dragged` 等）时，可在 `character.json` 中显式声明 `actions`：
+
+```json
+{
+  "actions": {
+    "file": "actions.png",
+    "cellWidth": 64,
+    "cellHeight": 64,
+    "clips": {
+      "eat": { "frames": [0, 1, 2], "fps": 6, "loop": false, "anchor": { "x": 0.5, "y": 0.9 } },
+      "dragged": { "frames": [3, 4], "fps": 4, "loop": true }
+    }
+  }
+}
+```
+
+`actions.file` 必须是当前角色目录内的 `.png` 文件名（拒绝路径穿越），宽高必须能被 `cellWidth` / `cellHeight` 整除并满足同样的尺寸、Alpha 与缩放预算校验。未配置 `actions` 或缺少某动作时自动回退基础 3×3 帧。
 
 序列必须是整数数组：空数组、超过 64 项、越界索引、浮点数或字符串都会让角色加载失败并给出明确错误。`sampling` 只接受两个小写取值。
 
@@ -98,11 +121,11 @@ Characters/<id>/
 - `behavior.walkSecondsMin` / `walkSecondsMax`：一次自主行走的持续时间在区间内随机，到时自动回到发呆；缺省 **3–20 秒**。跟随虚拟食物时不受该时长限制。
 - `walkSecondsMax` 不能小于 `walkSecondsMin`，两者都会除以全局/实例活跃度倍率。
 
-随包的两个咿米角色使用 `idleFps: 1`、`idleFrames: [0,1,2]`（每秒换一个待机姿势）、`walkFrames: [3,4,5,4]`、`walkStridePixels: 100`、`sampling: smooth` 与 `anchor.y: 1.0`（脚底贴单元格下沿）；`sprite.png` 原始字节未改。只有 `sprite.png` 的角色仍然完全兼容，行为与 0.1.x 一致。
+随包的两个咿米角色使用 `idleFps: 1`、`idleFrames: [0,1,2]`、`walkFrames: [3,4,5,4]`、`walkStridePixels: 100`、`eatFrames: [0,1,0,1,2]`、`eatFps: 7.2`、`sampling: smooth` 与 `anchor.y: 1.0`；`sprite.png` 原始字节未改。只有 `sprite.png` 的角色仍然完全兼容。
 
-`dialogue.txt` 使用 UTF-8。空行以及以 `#` 或 `;` 开头的行会忽略；用 `[idle]`、`[walk]`、`[jump]` 等标题切换分组。缺少分组会回退内置台词。每个角色最多 1000 行，每行最多 500 个字符，文件最多 256 KiB。
+`dialogue.txt` 使用 UTF-8。空行以及以 `#` 或 `;` 开头的行会忽略；用 `[idle]`、`[walk]`、`[jump]`、`[hungry]`、`[fall]`、`[ate]`、`[idle_long]`、`[morning]`、`[night]`、`[social]` 等标题切换分组。缺少分组会回退内置台词。每个角色最多 1000 行，每行最多 500 个字符，文件最多 256 KiB。
 
-随包咿米角色的 `[ate_bone]` 是骨头饼干专属反应。该分组缺失时，专属反应保持安静。气泡全局和单只开关仍然生效。
+任意角色都可以定义 `[ate_bone]`、`[ate_cake]`、`[ate_cookie]` 作为对应食物的专属即时反应；未定义时回退到 `[ate]`。气泡全局和单只开关仍然生效。
 
 `[clicked]` 用于左键轻点桌宠。每次从该组随机选一句，有其他台词可用时跳过这只桌宠正在展示的台词。点击会替换同一只的气泡并重新计时，受全局气泡开关约束。随包的 `咿米_Yimy` 与 `咿米_Line` 内置三句点击台词。
 
@@ -127,4 +150,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-character.p
 
 ## 当前边界
 
-本阶段支持 3×3 基础动作、可选配置和对白，以及工具生成的静态预览。`actions.png`、额外动作映射、逐角色用户覆盖层、脚本和远程资源尚未实现；把它们放进目录不会启用这些功能。管理器的“角色”页已提供刷新入口；失败保留旧定义、旧绘制资源在无实例和无在途引用后释放的生命周期约束由宿主负责。当前资源与异常路径的待办见 [项目审查](reviews/2026-11-01-project-review.md)。
+本阶段支持 3×3 基础动作、可选 `character.json`（含 `eatFrames` / `eatFps`）、可选 `actions.png` 扩展动作图集、可选 `dialogue.txt`、内置与用户可写角色目录扫描、角色导入器，以及工具生成的静态预览与管理器内的动作循环预览。脚本、DLL 和远程资源仍严格禁止；逐角色用户覆盖层尚未实现。

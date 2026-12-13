@@ -71,6 +71,7 @@ internal sealed class WindowSurfaceResolver : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var candidates = new List<WindowSurfaceCandidate>();
+        var classNameBuffer = new StringBuilder(128);
         var zOrder = 0;
         try
         {
@@ -78,7 +79,7 @@ internal sealed class WindowSurfaceResolver : IDisposable
             {
                 if (!NativeMethods.IsWindow(window) || !NativeMethods.IsWindowVisible(window) || NativeMethods.IsIconic(window))
                     return true;
-                var className = GetWindowClassName(window);
+                var className = GetWindowClassName(window, classNameBuffer);
                 if (NativeMethods.GetWindowThreadProcessId(window, out var processId) == 0)
                     return true;
                 if (!NativeMethods.GetWindowRect(window, out var rectangle) || rectangle.Right <= rectangle.Left || rectangle.Bottom <= rectangle.Top)
@@ -117,16 +118,23 @@ internal sealed class WindowSurfaceResolver : IDisposable
             for (var index = 0; index < candidates.Count; index++)
             {
                 var candidate = candidates[index];
-                var occluded = candidates.Any(higher =>
-                    higher.ZOrder < candidate.ZOrder
-                    && higher.IsVisible
-                    && !higher.IsMinimized
-                    && higher.IsOcclusionBlocker
-                    && higher.Bounds.Left < candidate.Bounds.Right
-                    && higher.Bounds.Right > candidate.Bounds.Left
-                    && higher.Bounds.Top <= candidate.Bounds.Top
-                    && higher.Bounds.Bottom > candidate.Bounds.Top);
-                candidates[index] = candidate with { IsOccluded = occluded };
+                var occluded = false;
+                for (var higherIndex = 0; higherIndex < index; higherIndex++)
+                {
+                    var higher = candidates[higherIndex];
+                    if (higher.IsVisible
+                        && !higher.IsMinimized
+                        && higher.IsOcclusionBlocker
+                        && higher.Bounds.Left < candidate.Bounds.Right
+                        && higher.Bounds.Right > candidate.Bounds.Left
+                        && higher.Bounds.Top <= candidate.Bounds.Top
+                        && higher.Bounds.Bottom > candidate.Bounds.Top)
+                    {
+                        occluded = true;
+                        break;
+                    }
+                }
+                if (occluded) candidates[index] = candidate with { IsOccluded = true };
             }
 
             _candidates = candidates;
@@ -169,10 +177,10 @@ internal sealed class WindowSurfaceResolver : IDisposable
             && candidate.Bounds.Bottom == rectangle.Bottom;
     }
 
-    private static string GetWindowClassName(IntPtr window)
+    private static string GetWindowClassName(IntPtr window, StringBuilder buffer)
     {
-        var name = new StringBuilder(128);
-        return NativeMethods.GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : string.Empty;
+        buffer.Clear();
+        return NativeMethods.GetClassName(window, buffer, buffer.Capacity) > 0 ? buffer.ToString() : string.Empty;
     }
 
     private static bool IsUnsafeSurfaceClass(string className)

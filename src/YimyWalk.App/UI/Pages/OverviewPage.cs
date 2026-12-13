@@ -77,6 +77,7 @@ internal sealed class OverviewPage : ManagerPage
 
         more.Click += (_, _) => _desktopMenu.Show(more, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
         _desktopMenu.Items.Add(UiText.DropFood, null, (_, _) => _scene.SpawnVirtualFood());
+        _desktopMenu.Items.Add(UiText.DropToy, null, (_, _) => _scene.SpawnVirtualToy());
         _pauseAll.Click += (_, _) =>
         {
             if (_scene.IsPaused) _scene.ResumePets();

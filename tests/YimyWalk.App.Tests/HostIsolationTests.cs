@@ -87,6 +87,87 @@ public sealed class HostIsolationTests
         });
     }
 
+    [Fact]
+    public void UncleanShutdownTriggersSafeRecoveryAndPreservesFullRoster()
+    {
+        StaTest.Run(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "YimyWalkSafeRecovery-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var characters = WriteRoleFixture(root);
+                var settingsRoot = Path.Combine(root, "settings");
+                var store = new SettingsStore(settingsRoot);
+                Directory.CreateDirectory(settingsRoot);
+                var entries = string.Join(',', Enumerable.Range(0, 8).Select(_ => """{"roleId":"slime"}"""));
+                File.WriteAllText(store.SettingsPath, $$"""{"selectedRoleId":"slime","petRoster":[{{entries}}]}""");
+                var sentinel = Path.Combine(settingsRoot, "session.active");
+                File.WriteAllText(sentinel, "99999");
+
+                using (var host = new AppHost(settingsRoot, StopwatchClock.Instance, null, restoreStartupPets: true))
+                {
+                    host.CharacterRootOverride = characters;
+                    host.Start();
+                    Assert.Equal(1, host.PendingCreationCount);
+                    Assert.Contains("安全模式", host.RuntimeDiagnostic);
+                    var deadline = Environment.TickCount64 + 3000;
+                    while (host.PendingCreationCount > 0 && Environment.TickCount64 < deadline)
+                    {
+                        System.Windows.Forms.Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    Assert.Equal(1, host.ActivePetCount);
+                    host.GlobalScale = 1.3f;
+                }
+
+                Assert.False(File.Exists(sentinel));
+                var saved = store.Load().Settings;
+                Assert.Equal(8, saved.PetRoster!.Count);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+    }
+
+    [Fact]
+    public void HostSupportsUserRoleImportCommandsToysClickThroughAndRoleRemoval()
+    {
+        StaTest.Run(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "YimyWalkFeatures-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var characters = WriteRoleFixture(root);
+                var settingsRoot = Path.Combine(root, "settings");
+                var importPng = Path.Combine(root, "buddy.png");
+                using (var png = new PngImage(96, 96, new Rgba32(90, 120, 240, 255)))
+                    png.SaveAsPng(importPng);
+
+                using var host = new AppHost(settingsRoot) { CharacterRootOverride = characters };
+                host.Start();
+
+                var imported = host.ImportCharacterFile(importPng);
+                Assert.True(imported.Succeeded);
+                Assert.True(host.Catalog.TryGet("buddy", out _));
+
+                host.CreateMany("slime", 2);
+                host.CreateMany("buddy", 1);
+                Assert.Equal(2, host.RemovePetsByRole("slime"));
+                Assert.Equal(1, host.ActivePetCount);
+
+                Assert.True(host.ExecuteCommand("/toy").Succeeded);
+                Assert.Equal(1, host.VirtualToyCount);
+
+                Assert.True(host.ExecuteCommand("/clickthrough on").Succeeded);
+                Assert.True(host.ClickThroughEnabled);
+                Assert.All(host.Windows.Windows, w => Assert.True(w.ClickThroughEnabled));
+
+                Assert.True(host.ExecuteCommand("/clickthrough off").Succeeded);
+                Assert.False(host.ClickThroughEnabled);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+    }
+
     private static string WriteRoleFixture(string root, string roleId = "slime")
     {
         var characters = Path.Combine(root, "characters");

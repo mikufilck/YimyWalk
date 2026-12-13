@@ -1,6 +1,6 @@
 # YimyWalk 架构与职责
 
-源代码对照日期为 2026-12-05。复核和回归证据见 [架构审查](reviews/2026-12-05-architecture-review.md) 与 [状态记录](STATUS.md)。
+源代码对照日期为 2026-12-13。复核和回归证据见 [架构审查](reviews/2026-12-05-architecture-review.md) 与 [状态记录](STATUS.md)。
 
 ## Core 与 Windows 应用
 
@@ -12,9 +12,11 @@ Program → AppHost (单宿主，WinForms 消息循环)
   PetSession → PetEngine → PetInstance
   DesktopWorldSurface → WindowsDisplayAdapter / WindowSurfaceResolver
   PetWindowRegistry → PetWindow → FrameSurfaceCache → LayeredWindowRenderer
-  DialogueScheduler → BubbleWindow → PassiveLayeredWindow
+  DialogueScheduler / DialogueEventTracker → BubbleWindow → PassiveLayeredWindow
   VirtualFoodSystem → FoodWindow → PassiveLayeredWindow
-  SettingsDocument → SettingsStore / SettingsSaveCoordinator
+  VirtualToySystem → ToyWindow → PassiveLayeredWindow
+  PetSocialSystem / CommandDispatcher
+  SettingsDocument / RosterPlanner → SettingsStore / SettingsSaveCoordinator
   TrayIconHost / ManagerForm → 管理页的命令与查询接口
 ```
 
@@ -29,7 +31,7 @@ Program → AppHost (单宿主，WinForms 消息循环)
 
 ## 桌面与资源
 
-每只桌宠对应一个分层窗口。`DefinitionLease` 保留正在使用的版本，角色热刷新后已有实例继续使用原定义。渲染缓存按最终尺寸复用 BGRA 位图与 alpha，64 MiB 限额覆盖缓存本身。在用位图由 `SurfaceLease` 保持，窗口命中和绘制必须对应同一帧。气泡与食物共享不激活、点击穿透的 `PassiveLayeredWindow`。
+每只桌宠对应一个分层窗口。`DefinitionLease` 保留正在使用的版本，角色热刷新后已有实例继续使用原定义。渲染缓存按最终尺寸复用 BGRA 位图、alpha 与惰性共享 `HBITMAP`，64 MiB 限额覆盖缓存本身。在用位图由 `SurfaceLease` 保持，`PetWindow` 仅坐标变化时走 `LayeredWindowRenderer.Move` 跳过位图重传，换帧时同步 `Location` 与 `UpdateLayeredWindow`。气泡、食物与玩具球共享不激活、点击穿透的 `PassiveLayeredWindow`；开启「桌宠点击穿透」时，`PetWindow` 同步切换 `WS_EX_TRANSPARENT` 与 `HTTRANSPARENT`，并保留托盘恢复入口。
 
 窗口落脚由 App 的 `WindowSurfaceResolver` 低频枚举并筛选窗口，Core 的 `SurfaceSelector` 选择下一步会经过的可见窗口顶边。默认启用窗口落脚。关闭窗口后重新选取表面或下落。可选全屏收起和手动隐藏共同控制场景可见性，手动隐藏状态跨全屏切换保留。可选应用切换反馈使用前台进程 ID，并沿用 `program_opened` 台词组。
 

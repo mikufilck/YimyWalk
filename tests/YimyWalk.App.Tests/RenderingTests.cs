@@ -82,6 +82,32 @@ public sealed class RenderingTests
         Assert.Equal(expected, string.Join(',', api.Cleanup));
     }
 
+    [Fact]
+    public void CachedHBitmapIsReusedAndReleasedCleanlyWithoutGdiLeak()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var definition = Definition();
+        using var owner = new DefinitionLease(definition);
+        using var cache = new FrameSurfaceCache();
+        using (var warmup = cache.Acquire(definition, definition.Frames[0], false))
+            _ = warmup.Surface.GetHBitmap();
+        cache.Dispose();
+        var baseline = TestNative.GetGuiResources(process.Handle, 0);
+
+        using (var secondCache = new FrameSurfaceCache())
+        {
+            using var lease = secondCache.Acquire(definition, definition.Frames[0], false);
+            var h1 = lease.Surface.GetHBitmap();
+            var h2 = lease.Surface.GetHBitmap();
+            Assert.NotEqual(IntPtr.Zero, h1);
+            Assert.Equal(h1, h2);
+            var api = new FailingApi(5);
+            Assert.Throws<Win32Exception>(() => LayeredWindowRenderer.PresentCached(new IntPtr(7), h1, lease.Surface.Bitmap.Size, Point.Empty, api));
+            Assert.Equal("restore,delete-dc,release-screen", string.Join(',', api.Cleanup));
+        }
+        Assert.Equal(baseline, TestNative.GetGuiResources(process.Handle, 0));
+    }
+
     internal static CharacterDefinition Definition()
         => new()
         {

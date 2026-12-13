@@ -55,6 +55,8 @@ public static class CharacterValidator
                 $"dialogue={(File.Exists(Path.Combine(fullPath, "dialogue.txt")) ? "dialogue.txt" : "defaults")}",
                 $"anchor=({definition.Anchor.X:0.##},{definition.Anchor.Y:0.##}) scale={definition.Scale:0.##}"
             };
+            if (definition.Actions.Count > 0)
+                diagnostics.Add($"actions={string.Join(',', definition.Actions.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase))}");
             return new CharacterValidationReport(fullPath, definition, diagnostics);
         }
         catch (CharacterLoadException ex)

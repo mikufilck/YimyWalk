@@ -9,6 +9,39 @@ internal static class LayeredWindowRenderer
     public static void Present(IntPtr hwnd, Bitmap bitmap, Point screenLocation)
         => Present(hwnd, bitmap, screenLocation, NativeLayeredWindowApi.Instance);
 
+    public static void Present(IntPtr hwnd, RenderedSurface surface, Point screenLocation)
+        => PresentCached(hwnd, surface.GetHBitmap(), surface.Bitmap.Size, screenLocation, NativeLayeredWindowApi.Instance);
+
+    public static void Move(IntPtr hwnd, Point screenLocation)
+    {
+        if (!NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, screenLocation.X, screenLocation.Y, 0, 0,
+                NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "SetWindowPos failed");
+    }
+
+    internal static void PresentCached(IntPtr hwnd, IntPtr bitmapHandle, Size bitmapSize, Point screenLocation, ILayeredWindowApi api)
+    {
+        RequireHandle(bitmapHandle, "GetHbitmap");
+        IntPtr screenDc = default, memoryDc = default, previous = default;
+        try
+        {
+            screenDc = api.GetScreenDc();
+            RequireHandle(screenDc, "GetDC");
+            memoryDc = api.CreateMemoryDc(screenDc);
+            RequireHandle(memoryDc, "CreateCompatibleDC");
+            previous = api.SelectBitmap(memoryDc, bitmapHandle);
+            RequireHandle(previous, "SelectObject");
+            if (!api.Update(hwnd, screenDc, memoryDc, bitmapSize, screenLocation))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "UpdateLayeredWindow failed");
+        }
+        finally
+        {
+            if (Valid(previous)) api.SelectBitmap(memoryDc, previous);
+            if (Valid(memoryDc)) api.DeleteMemoryDc(memoryDc);
+            if (Valid(screenDc)) api.ReleaseScreenDc(screenDc);
+        }
+    }
+
     internal static void Present(IntPtr hwnd, Bitmap bitmap, Point screenLocation, ILayeredWindowApi api)
     {
         IntPtr screenDc = default, memoryDc = default, bitmapHandle = default, previous = default;
@@ -65,7 +98,7 @@ internal sealed class NativeLayeredWindowApi : ILayeredWindowApi
         var destination = new NativeMethods.Point(location.X, location.Y);
         var source = new NativeMethods.Point(0, 0);
         var size = new NativeMethods.Size(bitmapSize.Width, bitmapSize.Height);
-        var blend = new NativeMethods.BlendFunction { SourceConstantAlpha = 255, AlphaFormat = NativeMethods.AC_SRC_ALPHA };
+        var blend = new NativeMethods.BlendFunction { BlendOp = NativeMethods.AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = NativeMethods.AC_SRC_ALPHA };
         return NativeMethods.UpdateLayeredWindow(hwnd, screenDc, ref destination, ref size, memoryDc, ref source, 0, ref blend, NativeMethods.ULW_ALPHA);
     }
     public void DeleteBitmap(IntPtr bitmap) => NativeMethods.DeleteObject(bitmap);

@@ -30,24 +30,54 @@ public sealed class CharacterCatalog : IDisposable
         => _definitions.TryGetValue(id, out definition!);
 
     public IReadOnlyDictionary<string, CharacterDefinition> Scan(string root)
+        => Scan(new[] { root });
+
+    public IReadOnlyDictionary<string, CharacterDefinition> Scan(IReadOnlyList<string> roots)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!Directory.Exists(root))
+        ArgumentNullException.ThrowIfNull(roots);
+        if (roots.Count == 0)
         {
-            LastFailures = new[] { new CharacterScanFailure(root, "root directory does not exist") };
+            LastFailures = new[] { new CharacterScanFailure(string.Empty, "no character root directories specified") };
             return _definitions;
         }
 
-        string[] directories;
-        try { directories = _enumerate(root); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        var distinctRoots = new List<string>(roots.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in roots)
         {
-            LastFailures = new[] { new CharacterScanFailure(root, ex.Message) };
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var full = Path.GetFullPath(raw);
+            if (seen.Add(full)) distinctRoots.Add(full);
+        }
+
+        if (distinctRoots.Count == 0 || !Directory.Exists(distinctRoots[0]))
+        {
+            var primary = roots.FirstOrDefault() ?? string.Empty;
+            LastFailures = new[] { new CharacterScanFailure(primary, "root directory does not exist") };
             return _definitions;
         }
+
+        var directories = new List<string>();
+        var failures = new List<CharacterScanFailure>();
+        for (var i = 0; i < distinctRoots.Count; i++)
+        {
+            var root = distinctRoots[i];
+            if (i > 0 && !Directory.Exists(root)) continue;
+            try { directories.AddRange(_enumerate(root)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                failures.Add(new CharacterScanFailure(root, ex.Message));
+                if (i == 0)
+                {
+                    LastFailures = failures;
+                    return _definitions;
+                }
+            }
+        }
+
         var next = new Dictionary<string, CharacterDefinition>(StringComparer.OrdinalIgnoreCase);
         var nextLeases = new Dictionary<string, DefinitionLease>(StringComparer.OrdinalIgnoreCase);
-        var failures = new List<CharacterScanFailure>();
         var committed = false;
         try
         {
@@ -64,7 +94,7 @@ public sealed class CharacterCatalog : IDisposable
                 catch (Exception ex) when (ex is CharacterLoadException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
                     failures.Add(new CharacterScanFailure(directory, ex.Message));
-                    if (_definitions.TryGetValue(Path.GetFileName(directory), out var previous))
+                    if (_definitions.TryGetValue(Path.GetFileName(directory), out var previous) && !next.ContainsKey(previous.Id))
                     {
                         next[previous.Id] = previous;
                         if (_leases.TryGetValue(previous.Id, out var previousLease)) nextLeases[previous.Id] = previousLease;

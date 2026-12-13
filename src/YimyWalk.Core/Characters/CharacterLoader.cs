@@ -68,6 +68,7 @@ public static class CharacterLoader
                 Scale = config.Scale,
                 Anchor = config.Anchor,
                 Frames = frames,
+                Actions = config.Actions,
                 Movement = config.Movement,
                 Defaults = config.Defaults,
                 Dialogue = dialogue,
@@ -202,7 +203,8 @@ public static class CharacterLoader
             new Anchor(cellWidth * 0.5f, cellHeight * 0.9f),
             new CharacterMovement(60f, 450f, 1500f, 1500f),
             new CharacterDefaults(5f, 35f, 45f, 0.01f, 3f, 20f),
-            new CharacterAnimation(3f, 8f), SpriteSampling.Nearest);
+            new CharacterAnimation(3f, 8f), SpriteSampling.Nearest,
+            new Dictionary<string, CharacterActionClip>(StringComparer.OrdinalIgnoreCase));
 
         var path = Path.Combine(directory, "character.json");
         if (!File.Exists(path))
@@ -264,6 +266,10 @@ public static class CharacterLoader
                 animation = animation with { IdleFrames = idleFrames };
             if (ReadFrameSequence(animationElement, "walkFrames", 3, 5, directory) is { } walkFrames)
                 animation = animation with { WalkFrames = walkFrames };
+            if (ReadFrameSequence(animationElement, "eatFrames", 0, 8, directory) is { } eatFrames)
+                animation = animation with { EatFrames = eatFrames };
+            if (ReadBoundedPositive(animationElement, "eatFps", 0f, MaxAnimationFps, directory) is { } eatFps)
+                animation = animation with { EatFps = eatFps };
             animation = animation with { WalkStridePixels = ReadBoundedPositive(animationElement,
                 "walkStridePixels", 0, MaxDimension * 4, directory) };
         }
@@ -299,7 +305,112 @@ public static class CharacterLoader
             characterDefaults = new CharacterDefaults(idleMin, idleMax, cooldown, hunger, walkMin, walkMax);
         }
 
-        return new CharacterConfig(displayName, scale, anchor, movement, characterDefaults, animation, sampling);
+        var actions = defaults.Actions;
+        if (root.TryGetProperty("actions", out var actionsElement))
+            actions = ReadActions(actionsElement, directory, scale);
+
+        return new CharacterConfig(displayName, scale, anchor, movement, characterDefaults, animation, sampling, actions);
+    }
+
+    private static IReadOnlyDictionary<string, CharacterActionClip> ReadActions(JsonElement actionsElement, string directory, float scale)
+    {
+        EnsureObject(actionsElement, "actions", directory);
+        var fileName = ReadString(actionsElement, "file", directory) ?? "actions.png";
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains('/') || fileName.Contains('\\') || fileName.Contains("..")
+            || !fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            throw new CharacterLoadException(directory, "actions.file must be a PNG filename inside the character directory");
+        var actionCellWidth = ReadPositiveInt(actionsElement, "cellWidth", MaxDimension, directory);
+        var actionCellHeight = ReadPositiveInt(actionsElement, "cellHeight", MaxDimension, directory);
+        if (actionCellWidth * scale > MaxRenderedFrameDimension || actionCellHeight * scale > MaxRenderedFrameDimension)
+            throw new CharacterLoadException(directory, $"actions cell size with scale exceeds {MaxRenderedFrameDimension}px");
+        if (!actionsElement.TryGetProperty("clips", out var clipsElement) || clipsElement.ValueKind != JsonValueKind.Object)
+            throw new CharacterLoadException(directory, "actions.clips must be an object");
+
+        var sheetPath = Path.Combine(directory, fileName);
+        if (!File.Exists(sheetPath))
+            throw new CharacterLoadException(directory, $"actions sheet '{fileName}' is missing");
+        var header = ReadPngHeader(sheetPath, directory);
+        if (header.Width <= 0 || header.Height <= 0 || header.Width > MaxDimension || header.Height > MaxDimension || (long)header.Width * header.Height > MaxPixels)
+            throw new CharacterLoadException(directory, $"actions sheet dimensions exceed {MaxDimension}px or {MaxPixels} pixels");
+        if (header.Width % actionCellWidth != 0 || header.Height % actionCellHeight != 0)
+            throw new CharacterLoadException(directory, $"actions sheet {header.Width}x{header.Height} is not divisible by cell {actionCellWidth}x{actionCellHeight}");
+
+        using var image = PngImage.Load(sheetPath);
+        if (image.Width != header.Width || image.Height != header.Height)
+            throw new CharacterLoadException(directory, "actions sheet dimensions changed while loading");
+        ValidatePixels(image, directory);
+
+        var cols = image.Width / actionCellWidth;
+        var rows = image.Height / actionCellHeight;
+        var cellCount = cols * rows;
+        var cellCache = new Dictionary<int, CharacterFrame>();
+        var clips = new Dictionary<string, CharacterActionClip>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var clipProperty in clipsElement.EnumerateObject())
+        {
+            var clipName = clipProperty.Name.Trim();
+            if (clipName.Length is 0 or > 64)
+                throw new CharacterLoadException(directory, "actions clip name is invalid");
+            var clipElement = clipProperty.Value;
+            EnsureObject(clipElement, $"actions.clips.{clipName}", directory);
+            var indices = ReadFrameSequence(clipElement, "frames", 0, cellCount - 1, directory)
+                ?? throw new CharacterLoadException(directory, $"actions.clips.{clipName}.frames is required");
+            var fps = ReadBoundedPositive(clipElement, "fps", 0f, MaxAnimationFps, directory) ?? 6f;
+            var loop = true;
+            if (clipElement.TryGetProperty("loop", out var loopElement))
+            {
+                if (loopElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new CharacterLoadException(directory, $"actions.clips.{clipName}.loop must be a boolean");
+                loop = loopElement.GetBoolean();
+            }
+            var clipAnchor = new Anchor(actionCellWidth * 0.5f, actionCellHeight * 0.9f);
+            if (clipElement.TryGetProperty("anchor", out var anchorElement))
+            {
+                EnsureObject(anchorElement, $"actions.clips.{clipName}.anchor", directory);
+                var ax = ReadFinite(anchorElement, "x", directory) ?? 0.5f;
+                var ay = ReadFinite(anchorElement, "y", directory) ?? 0.9f;
+                EnsureRange(ax, 0f, 1f, $"actions.clips.{clipName}.anchor.x", directory);
+                EnsureRange(ay, 0f, 1f, $"actions.clips.{clipName}.anchor.y", directory);
+                clipAnchor = new Anchor(actionCellWidth * ax, actionCellHeight * ay);
+            }
+
+            var clipFrames = new List<CharacterFrame>(indices.Count);
+            foreach (var cellIndex in indices)
+            {
+                if (!cellCache.TryGetValue(cellIndex, out var frame))
+                {
+                    var cellX = (cellIndex % cols) * actionCellWidth;
+                    var cellY = (cellIndex / cols) * actionCellHeight;
+                    var rgba = new byte[actionCellWidth * actionCellHeight * 4];
+                    var offset = 0;
+                    for (var y = 0; y < actionCellHeight; y++)
+                    for (var x = 0; x < actionCellWidth; x++)
+                    {
+                        var pixel = image[cellX + x, cellY + y];
+                        rgba[offset++] = pixel.R;
+                        rgba[offset++] = pixel.G;
+                        rgba[offset++] = pixel.B;
+                        rgba[offset++] = pixel.A;
+                    }
+                    // Offset index by +9 so FrameSurfaceCache keys never collide with 0..8 sprite.png frames.
+                    frame = new CharacterFrame(9 + cellIndex, actionCellWidth, actionCellHeight, rgba, FrameKind.Idle);
+                    cellCache[cellIndex] = frame;
+                }
+                clipFrames.Add(frame);
+            }
+
+            clips[clipName] = new CharacterActionClip(clipName, Array.AsReadOnly(clipFrames.ToArray()), fps, loop, clipAnchor);
+        }
+
+        return clips;
+    }
+
+    private static int ReadPositiveInt(JsonElement element, string name, int maximum, string directory)
+    {
+        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number
+            || !value.TryGetInt32(out var result) || result <= 0 || result > maximum)
+            throw new CharacterLoadException(directory, $"{name} must be an integer between 1 and {maximum}");
+        return result;
     }
 
     private static IReadOnlyList<int>? ReadFrameSequence(JsonElement element, string name, int first, int last, string directory)
@@ -413,7 +524,8 @@ public static class CharacterLoader
         CharacterMovement Movement,
         CharacterDefaults Defaults,
         CharacterAnimation Animation,
-        SpriteSampling Sampling);
+        SpriteSampling Sampling,
+        IReadOnlyDictionary<string, CharacterActionClip> Actions);
 
     private readonly record struct PngHeader(int Width, int Height);
 }

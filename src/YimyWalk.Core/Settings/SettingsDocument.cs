@@ -35,6 +35,10 @@ public sealed record SettingsDocument
     public bool WindowLandingEnabled { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HideInFullscreen { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ClickThroughEnabled { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SocialEnabled { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PetRosterEntry>? PetRoster { get; init; }
     public string? PreferredDisplayId { get; init; }

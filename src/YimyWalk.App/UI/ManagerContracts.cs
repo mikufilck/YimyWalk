@@ -9,10 +9,13 @@ internal interface IPetCommands
 {
     void QueueCreate(string id, int count);
     bool RemovePet(Guid instanceId);
+    int RemovePetsByRole(string roleId);
     bool SetPetScaleOverride(Guid instanceId, float? scale);
     bool SetPetBehaviorOverrides(Guid instanceId, PetBehaviorOverrides overrides);
     bool ResetPetOverrides(Guid instanceId);
     IReadOnlyList<CharacterScanFailure> ReloadCharacters();
+    CharacterImportResult ImportCharacterFile(string pngPath);
+    CharacterImportResult ImportCharacterDirectory(string directory);
     void SetSelectedRole(string id);
 }
 
@@ -24,6 +27,8 @@ internal interface ISceneCommands
     void SetPetsVisible(bool visible);
     void ClearPets();
     void SpawnVirtualFood();
+    void SpawnVirtualToy();
+    CommandResult ExecuteCommand(string command);
 }
 
 internal interface ISettingsCommands
@@ -40,6 +45,8 @@ internal interface ISettingsCommands
     bool ExternalEventsEnabled { get; set; }
     bool WindowLandingEnabled { get; set; }
     bool HideInFullscreen { get; set; }
+    bool ClickThroughEnabled { get; set; }
+    bool SocialEnabled { get; set; }
     void SetPreferredDisplay(string? displayId);
     void RetrySettingsSave();
 }
@@ -50,6 +57,7 @@ internal interface IAppQueries
     int PendingCreationCount { get; }
     string? RuntimeDiagnostic { get; }
     string SelectedRoleId { get; }
+    string UserCharacterRoot { get; }
     IReadOnlyDictionary<string, CharacterDefinition> CharacterDefinitions { get; }
     IReadOnlyList<DisplayInfo> Displays { get; }
     string? PreferredDisplayId { get; }

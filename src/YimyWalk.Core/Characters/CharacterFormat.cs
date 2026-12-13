@@ -40,12 +40,22 @@ public sealed record CharacterAnimation(float IdleFps, float WalkFps)
     private static readonly IReadOnlyList<int> DefaultWalk = Array.AsReadOnly(new[] { 3, 4, 5 });
     private IReadOnlyList<int> _idleFrames = DefaultIdle;
     private IReadOnlyList<int> _walkFrames = DefaultWalk;
+    private IReadOnlyList<int>? _eatFrames;
     public IReadOnlyList<int> IdleFrames { get => _idleFrames; init => _idleFrames = Array.AsReadOnly(value.ToArray()); }
     public IReadOnlyList<int> WalkFrames { get => _walkFrames; init => _walkFrames = Array.AsReadOnly(value.ToArray()); }
+    public IReadOnlyList<int>? EatFrames { get => _eatFrames; init => _eatFrames = value is null ? null : Array.AsReadOnly(value.ToArray()); }
+    public float EatFps { get; init; } = 7.2f;
     // Optional source-image pixels travelled per complete walking cycle.
     // Null preserves the time-based animation contract of sprite-only roles.
     public float? WalkStridePixels { get; init; }
 }
+
+public sealed record CharacterActionClip(
+    string Name,
+    IReadOnlyList<CharacterFrame> Frames,
+    float Fps,
+    bool Loop,
+    Anchor Anchor);
 
 public enum SpriteSampling { Nearest, Smooth }
 

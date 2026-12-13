@@ -17,6 +17,7 @@ internal sealed class PetWindow : Form
     private float _renderedScale;
     private bool _renderedMirrored;
     private bool _visibleRequested = true;
+    private bool _clickThrough;
     private bool _pressed;
     private bool _dragging;
     private Point _pressCursor;
@@ -30,9 +31,10 @@ internal sealed class PetWindow : Form
     public event Action<string>? Interaction;
     public event Action? ContextRequested;
 
-    public PetWindow(PetInstance instance, PetSession session, FrameSurfaceCache cache, float globalScale = 1f, Host.IMonotonicClock? clock = null)
+    public PetWindow(PetInstance instance, PetSession session, FrameSurfaceCache cache, float globalScale = 1f, Host.IMonotonicClock? clock = null, bool clickThrough = false)
     {
         _clock = clock ?? Host.StopwatchClock.Instance;
+        _clickThrough = clickThrough;
         Instance = instance;
         _session = session;
         _cache = cache;
@@ -59,6 +61,17 @@ internal sealed class PetWindow : Form
     }
 
     public PetInstance Instance { get; }
+    public bool ClickThroughEnabled
+    {
+        get => _clickThrough;
+        set
+        {
+            if (_clickThrough == value) return;
+            _clickThrough = value;
+            if (value) EndGesture();
+            if (IsHandleCreated) ApplyClickThroughStyle();
+        }
+    }
     internal int? PresentedFrameIndex => _lastPresented?.FrameIndex;
     internal Point? FoodMouth => _lastPresented is { } frame
         ? new Point(_lastPresentedLocation.X + frame.Bitmap.Width / 2,
@@ -116,6 +129,7 @@ internal sealed class PetWindow : Form
         {
             var parameters = base.CreateParams;
             parameters.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
+            if (_clickThrough) parameters.ExStyle |= NativeMethods.WS_EX_TRANSPARENT;
             return parameters;
         }
     }
@@ -128,25 +142,32 @@ internal sealed class PetWindow : Form
             _dpiScale = nextDpiScale;
         var definition = Instance.Definition;
         var eating = Instance.State == PetState.Eat;
-        var frame = eating && definition.Id is "咿米_Yimy" or "咿米_Line"
-            ? definition.Frames[Instance.StateTime switch
-            {
-                < .16f => 0,
-                < .28f => 1,
-                < .41f => 0,
-                < .55f => 1,
-                _ => 2
-            }]
-            : definition.SelectFrame(Instance.GetFrameKind(), Instance.AnimationTime);
+        var frame = eating
+            ? definition.SelectEatFrame(Instance.StateTime)
+            : Instance.State == PetState.Dragged && definition.SelectActionFrame("dragged", Instance.StateTime) is { } draggedFrame
+                ? draggedFrame
+                : definition.SelectFrame(Instance.GetFrameKind(), Instance.AnimationTime);
         var scale = EffectiveScale;
-        var x = (int)Math.Round(Instance.FootPosition.X - Instance.Definition.Anchor.X * scale);
-        var y = (int)Math.Round(Instance.FootPosition.Y - Instance.Definition.Anchor.Y * scale);
+        var anchor = eating && definition.Actions.TryGetValue("eat", out var eatClip)
+            ? eatClip.Anchor
+            : Instance.State == PetState.Dragged && definition.Actions.TryGetValue("dragged", out var dragClip)
+                ? dragClip.Anchor
+                : definition.Anchor;
+        var x = (int)Math.Round(Instance.FootPosition.X - anchor.X * scale);
+        var y = (int)Math.Round(Instance.FootPosition.Y - anchor.Y * scale);
         if (eating && Instance.StateTime < .48f)
             y += (int)Math.Round((1 - Math.Cos(Instance.StateTime * 2 * Math.PI / .24)) * _dpiScale * 1.25);
         var location = new Point(x, y);
-        if (_surface is not null && ReferenceEquals(_surface, _lastPresented)
+        var sameSurface = _surface is not null && ReferenceEquals(_surface, _lastPresented)
             && _surface.FrameIndex == frame.Index && _renderedMirrored == frame.Mirrored
-            && _renderedScale == scale && _lastPresentedLocation == location) return;
+            && _renderedScale == scale;
+        if (sameSurface && _lastPresentedLocation == location) return;
+        if (sameSurface && IsHandleCreated)
+        {
+            LayeredWindowRenderer.Move(Handle, location);
+            _lastPresentedLocation = location;
+            return;
+        }
         var nextLease = _cache.Acquire(Instance.Definition, frame, frame.Mirrored, scale);
         var previousLease = _surfaceLease;
         _surfaceLease = nextLease;
@@ -154,16 +175,24 @@ internal sealed class PetWindow : Form
         _renderedScale = scale;
         _renderedMirrored = frame.Mirrored;
         previousLease?.Dispose();
-        // Set the target monitor before creating/resizing the native handle so
-        // WinForms can apply that monitor's DPI instead of the primary screen's.
+        if (!IsHandleCreated)
+        {
+            // Set the target monitor before creating/resizing the native handle so
+            // WinForms can apply that monitor's DPI instead of the primary screen's.
+            if (Location != location) Location = location;
+            if (ClientSize != _surface.Bitmap.Size) ClientSize = _surface.Bitmap.Size;
+            return;
+        }
         if (Location != location) Location = location;
         if (ClientSize != _surface.Bitmap.Size) ClientSize = _surface.Bitmap.Size;
-        if (IsHandleCreated && (!ReferenceEquals(_lastPresented, _surface) || _lastPresentedLocation != location))
+        if (ReferenceEquals(_lastPresented, _surface))
         {
-            LayeredWindowRenderer.Present(Handle, _surface.Bitmap, location);
-            _lastPresented = _surface;
             _lastPresentedLocation = location;
+            return;
         }
+        LayeredWindowRenderer.Present(Handle, _surface, location);
+        _lastPresented = _surface;
+        _lastPresentedLocation = location;
     }
 
     protected override void WndProc(ref Message m)
@@ -175,6 +204,11 @@ internal sealed class PetWindow : Form
         }
         if (m.Msg == NativeMethods.WM_NCHITTEST && _surface is not null)
         {
+            if (_clickThrough)
+            {
+                m.Result = (IntPtr)NativeMethods.HTTRANSPARENT;
+                return;
+            }
             // WM_NCHITTEST supplies the screen coordinate being queried in
             // lParam. Do not read the mutable global cursor here: Windows can
             // probe a point while the cursor is elsewhere (for example during
@@ -257,6 +291,16 @@ internal sealed class PetWindow : Form
     private bool IsOpaque(Point point) => _surface is { } surface
         && point.X >= 0 && point.Y >= 0 && point.X < surface.Bitmap.Width && point.Y < surface.Bitmap.Height
         && surface.Alpha[point.Y * surface.Bitmap.Width + point.X] >= OpaqueThreshold;
+
+    private void ApplyClickThroughStyle()
+    {
+        var style = NativeMethods.GetWindowLongPtr(Handle, NativeMethods.GWL_EXSTYLE).ToInt64();
+        var updated = _clickThrough
+            ? style | NativeMethods.WS_EX_TRANSPARENT
+            : style & ~NativeMethods.WS_EX_TRANSPARENT;
+        if (updated != style)
+            NativeMethods.SetWindowLongPtr(Handle, NativeMethods.GWL_EXSTYLE, new IntPtr(updated));
+    }
 
     private float EffectiveScale
         => PetLimits.EffectiveScale(Instance.Definition.CellWidth, Instance.Definition.CellHeight,

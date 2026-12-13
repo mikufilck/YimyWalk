@@ -9,17 +9,30 @@ internal sealed class SettingsPage : ManagerPage
     private readonly AntdUI.Select _display = UiTheme.CreateSelect(218);
     private readonly AntdUI.Switch _landing = UiTheme.CreateSwitch();
     private readonly AntdUI.Switch _fullscreen = UiTheme.CreateSwitch();
+    private readonly AntdUI.Switch _clickThrough = UiTheme.CreateSwitch();
+    private readonly TextBox _commandInput = new()
+    {
+        AccessibleName = "内部指令",
+        Font = UiTheme.BodyFont,
+        PlaceholderText = "输入指令，如 /help、/toy、/create slime 5",
+        BorderStyle = BorderStyle.FixedSingle,
+        Width = 260
+    };
+    private readonly AntdUI.Button _runCommand = UiTheme.CreateButton("执行");
+    private readonly Label _commandFeedback = UiTheme.CreateMutedLabel();
     private readonly Label _status = UiTheme.CreateMutedLabel();
     private readonly Label _diagnostic = UiTheme.CreateMutedLabel();
     private readonly AntdUI.Button _retry = UiTheme.CreateButton("重试保存");
     private bool _syncing;
 
     private readonly ISettingsCommands _settings;
+    private readonly ISceneCommands _scene;
     private readonly IAppQueries _queries;
 
-    public SettingsPage(ISettingsCommands settings, IAppQueries queries) : base(ManagerPageId.Settings)
+    public SettingsPage(ISettingsCommands settings, ISceneCommands scene, IAppQueries queries) : base(ManagerPageId.Settings)
     {
         _settings = settings;
+        _scene = scene;
         _queries = queries;
         var layout = CreateRootLayout();
         AddHeading(layout, "设置");
@@ -28,14 +41,28 @@ internal sealed class SettingsPage : ManagerPage
         display.Add("默认显示器", "用于放置新创建的桌宠。", _display);
         display.Add("窗口顶部落脚", "允许桌宠停在可见窗口的上边缘。", _landing);
         display.Add("全屏时自动收起桌宠", "退出全屏后恢复显示。", _fullscreen);
+        display.Add("桌宠点击穿透", "开启后鼠标直接穿透桌宠，可在托盘恢复。", _clickThrough);
+        var commandBar = UiLayout.Flow();
+        commandBar.Margin = new Padding(0, 10, 0, 0);
+        var commandLabel = UiTheme.CreateBodyLabel("快捷指令");
+        commandLabel.Margin = new Padding(0, 8, 10, 0);
+        _commandInput.Margin = new Padding(0, 5, 8, 0);
+        _runCommand.Margin = new Padding(0, 0, 0, 0);
+        commandBar.Controls.AddRange(new Control[] { commandLabel, _commandInput, _runCommand });
         var note = UiLayout.Stack();
         AddRow(note, display);
-        _status.Margin = new Padding(0, 20, 0, 6);
+        AddRow(note, commandBar);
+        _commandFeedback.Visible = false;
+        _commandFeedback.Margin = new Padding(0, 8, 0, 0);
+        AddRow(note, _commandFeedback);
+        _status.Margin = new Padding(0, 14, 0, 6);
         AddRow(note, _status); AddRow(note, _diagnostic); AddRow(note, _retry);
         note.SizeChanged += (_, _) =>
         {
             var width = Math.Max(1, note.ClientSize.Width - 8);
-            _status.MaximumSize = new Size(width, 0); _diagnostic.MaximumSize = new Size(width, 0);
+            _status.MaximumSize = new Size(width, 0);
+            _diagnostic.MaximumSize = new Size(width, 0);
+            _commandFeedback.MaximumSize = new Size(width, 0);
         };
         var spread = new TableLayoutPanel
         {
@@ -55,6 +82,22 @@ internal sealed class SettingsPage : ManagerPage
         };
         _landing.CheckedChanged += (_, _) => { if (!_syncing) _settings.WindowLandingEnabled = _landing.Checked; };
         _fullscreen.CheckedChanged += (_, _) => { if (!_syncing) _settings.HideInFullscreen = _fullscreen.Checked; };
+        _clickThrough.CheckedChanged += (_, _) => { if (!_syncing) _settings.ClickThroughEnabled = _clickThrough.Checked; };
+        _runCommand.Click += (_, _) => RunCommand();
+        _commandInput.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            RunCommand();
+        };
+    }
+
+    private void RunCommand()
+    {
+        var result = _scene.ExecuteCommand(_commandInput.Text);
+        _commandFeedback.Text = result.Message;
+        _commandFeedback.Visible = _commandFeedback.Text.Length > 0;
+        if (result.Succeeded) _commandInput.Clear();
     }
 
     private sealed class SettingsSketch : Panel
@@ -107,6 +150,7 @@ internal sealed class SettingsPage : ManagerPage
         {
             _scale.Value = (decimal)_settings.GlobalScale; _landing.Checked = _settings.WindowLandingEnabled;
             _fullscreen.Checked = _settings.HideInFullscreen;
+            _clickThrough.Checked = _settings.ClickThroughEnabled;
             RefreshDisplaysIfNeeded();
             RefreshStatus($"设置：{UiText.SaveStateLabel(_queries.SettingsSaveState)}");
             var load = _queries.SettingsLoad.Diagnostic;

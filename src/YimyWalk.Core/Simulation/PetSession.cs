@@ -96,6 +96,19 @@ public sealed class PetSession : IDisposable
         return true;
     }
 
+    public int RemoveByRole(string roleId)
+    {
+        if (string.IsNullOrWhiteSpace(roleId)) return 0;
+        var matches = _instances.Values
+            .Where(entry => entry.Pet.Definition.Id.Equals(roleId, StringComparison.OrdinalIgnoreCase))
+            .Select(entry => entry.Pet.InstanceId)
+            .ToArray();
+        var removed = 0;
+        foreach (var id in matches)
+            if (Remove(id)) removed++;
+        return removed;
+    }
+
     public void Clear()
     {
         foreach (var id in _instances.Keys.ToArray())

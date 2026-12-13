@@ -3,7 +3,7 @@
   "displayName": "模板角色",
   "scale": 1.0,
   "anchor": { "x": 0.5, "y": 0.9 },
-  "animation": { "idleFps": 3, "walkFps": 8, "idleFrames": [0, 1, 2], "walkFrames": [3, 4, 5] },
+  "animation": { "idleFps": 3, "walkFps": 8, "idleFrames": [0, 1, 2], "walkFrames": [3, 4, 5], "eatFrames": [0, 1, 2], "eatFps": 6 },
   "movement": {
     "walkSpeed": 60,
     "jumpSpeed": 450,

@@ -7,6 +7,7 @@ namespace YimyWalk.App.UI;
 internal static class UiText
 {
     internal const string DropFood = "投放食物";
+    internal const string DropToy = "投放玩具球";
 
     public static string CharacterName(string name) => name switch
     {

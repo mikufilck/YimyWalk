@@ -1,6 +1,7 @@
 using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using YimyWalk.App.Windows;
 using YimyWalk.Core.Characters;
 using YimyWalk.Core.Resources;
 using YimyWalk.Core.Simulation;
@@ -111,6 +112,7 @@ internal sealed class RenderedSurface : IDisposable
 {
     private readonly DefinitionLease _owner;
     private readonly DefinitionLease.LeaseHandle _lease;
+    private IntPtr _hBitmap;
     private RenderedSurface(Bitmap bitmap, byte[] alpha, DefinitionLease owner, DefinitionLease.LeaseHandle lease)
     {
         Bitmap = bitmap; Alpha = alpha; _owner = owner; _lease = lease;
@@ -119,6 +121,15 @@ internal sealed class RenderedSurface : IDisposable
     public byte[] Alpha { get; }
     public int FrameIndex { get; private init; }
     public bool IsDisposed { get; private set; }
+    internal bool HasCachedHBitmap => _hBitmap != IntPtr.Zero;
+
+    internal IntPtr GetHBitmap()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (_hBitmap == IntPtr.Zero)
+            _hBitmap = Bitmap.GetHbitmap(Color.FromArgb(0));
+        return _hBitmap;
+    }
 
     public static RenderedSurface Create(CharacterDefinition definition, CharacterFrame frame, bool mirrored, int width, int height)
     {
@@ -198,6 +209,11 @@ internal sealed class RenderedSurface : IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
+        if (_hBitmap != IntPtr.Zero)
+        {
+            NativeMethods.DeleteObject(_hBitmap);
+            _hBitmap = IntPtr.Zero;
+        }
         Bitmap.Dispose(); _lease.Dispose(); _owner.Dispose();
     }
 }

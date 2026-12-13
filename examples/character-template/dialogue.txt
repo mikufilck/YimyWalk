@@ -11,3 +11,15 @@
 
 [clicked]
 你好呀！
+
+[ate_bone]
+真香！
+
+[social]
+你好呀，一起玩吧！
+
+[morning]
+早上好！
+
+[night]
+早点休息哦。

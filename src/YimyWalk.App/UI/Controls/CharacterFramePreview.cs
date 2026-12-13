@@ -3,12 +3,24 @@ using YimyWalk.Core.Characters;
 
 namespace YimyWalk.App.UI.Controls;
 
+internal enum PreviewActionMode
+{
+    StaticIdle,
+    IdleLoop,
+    WalkLoop,
+    JumpLoop
+}
+
 internal sealed class CharacterFramePreview : UserControl
 {
     private readonly FrameSurfaceCache _cache;
+    private readonly System.Windows.Forms.Timer _animationTimer = new() { Interval = 50 };
     private CharacterDefinition? _definition;
     private RenderedSurface? _surface;
     private SurfaceLease? _surfaceLease;
+    private PreviewActionMode _actionMode = PreviewActionMode.StaticIdle;
+    private float _elapsedSeconds;
+    private bool _mirrored;
 
     public CharacterFramePreview(FrameSurfaceCache cache)
     {
@@ -20,10 +32,23 @@ internal sealed class CharacterFramePreview : UserControl
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.SupportsTransparentBackColor, true);
         Resize += (_, _) => Invalidate();
+        VisibleChanged += (_, _) => UpdateTimerState();
+        _animationTimer.Tick += (_, _) => AdvanceAnimation();
     }
 
     public CharacterDefinition? Definition => _definition;
     public int? CurrentFrameIndex => _surface?.FrameIndex;
+    public PreviewActionMode ActionMode => _actionMode;
+
+    public void SetActionMode(PreviewActionMode mode)
+    {
+        if (_actionMode == mode) return;
+        _actionMode = mode;
+        _elapsedSeconds = 0;
+        if (_definition is not null && !_definition.IsDisposed)
+            ApplyCurrentFrame();
+        UpdateTimerState();
+    }
 
     public void ShowIdleFrame(CharacterDefinition? definition)
     {
@@ -32,16 +57,12 @@ internal sealed class CharacterFramePreview : UserControl
         if (definition is null || definition.IsDisposed || definition.Frames.Count == 0) return;
 
         _definition = definition;
+        _elapsedSeconds = 0;
         _cache.RetainDefinition(definition);
         try
         {
-            var frame = definition.SelectFrame(FrameKind.Idle, 0);
-            // SelectFrame(..., 0) is the required idle1/index 0 preview frame.
-            // Keep the source at its original pixel resolution. Preview sizing
-            // is a presentation concern and must not change pet/definition scale.
-            _surfaceLease = _cache.Acquire(definition, frame, mirrored: false, 1f);
-            _surface = _surfaceLease.Surface;
-            Invalidate();
+            ApplyCurrentFrame();
+            UpdateTimerState();
         }
         catch
         {
@@ -50,19 +71,69 @@ internal sealed class CharacterFramePreview : UserControl
         }
     }
 
+    private void AdvanceAnimation()
+    {
+        if (_definition is null || _definition.IsDisposed || _actionMode == PreviewActionMode.StaticIdle)
+        {
+            _animationTimer.Stop();
+            return;
+        }
+        _elapsedSeconds += 0.05f;
+        ApplyCurrentFrame();
+    }
+
+    private void ApplyCurrentFrame()
+    {
+        if (_definition is null || _definition.IsDisposed) return;
+        var frame = _actionMode switch
+        {
+            PreviewActionMode.IdleLoop => _definition.SelectFrame(FrameKind.Idle, _elapsedSeconds),
+            PreviewActionMode.WalkLoop => _definition.SelectFrame(FrameKind.WalkRight, _elapsedSeconds),
+            PreviewActionMode.JumpLoop => SelectJumpPreviewFrame(_definition, _elapsedSeconds),
+            _ => _definition.SelectFrame(FrameKind.Idle, 0)
+        };
+        if (_surface is not null && _surface.FrameIndex == frame.Index && _mirrored == frame.Mirrored) return;
+        var nextLease = _cache.Acquire(_definition, frame, mirrored: frame.Mirrored, 1f);
+        var previous = _surfaceLease;
+        _surfaceLease = nextLease;
+        _surface = nextLease.Surface;
+        _mirrored = frame.Mirrored;
+        previous?.Dispose();
+        Invalidate();
+    }
+
+    private static CharacterFrame SelectJumpPreviewFrame(CharacterDefinition definition, float seconds)
+    {
+        var phase = seconds % 1.2f;
+        var kind = phase < 0.45f ? FrameKind.Jump : phase < 0.65f ? FrameKind.Apex : FrameKind.Fall;
+        return definition.SelectFrame(kind, seconds);
+    }
+
+    private void UpdateTimerState()
+    {
+        _animationTimer.Enabled = !IsDisposed && Visible && _definition is not null && _actionMode != PreviewActionMode.StaticIdle;
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if (disposing) ReleaseCurrent();
+        if (disposing)
+        {
+            _animationTimer.Stop();
+            _animationTimer.Dispose();
+            ReleaseCurrent();
+        }
         base.Dispose(disposing);
     }
 
     private void ReleaseCurrent()
     {
+        _animationTimer.Stop();
         _surfaceLease?.Dispose();
         _surfaceLease = null;
         if (_definition is not null) _cache.ReleaseDefinition(_definition);
         _definition = null;
         _surface = null;
+        _mirrored = false;
         Invalidate();
     }
 
